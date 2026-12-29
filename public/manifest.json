@@ -1,0 +1,30 @@
+{
+  "name": "Songspot BG",
+  "short_name": "Songspot BG",
+  "description": "Guess the Bulgarian song in 0.1 seconds — Daily Challenge, Artist Mode, and Live Party Rooms.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#090d0a",
+  "theme_color": "#090d0a",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

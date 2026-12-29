@@ -1,0 +1,854 @@
+<!DOCTYPE html>
+<html lang="bg" data-difficulty="1">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Songspot BG — Guess the Bulgarian song in 0.1 seconds</title>
+  <meta name="description" content="Can you name a Bulgarian hit song from just 0.1 seconds of audio? Play unlimited rounds, Daily Challenge, Artist Mode, and Live Party Rooms across Pop, Rap, Trap, Pop-Folk, Rock, Estrada, Indie/Alt, and Folk." />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Songspot BG" />
+  <meta property="og:title" content="Songspot BG — Guess the Bulgarian song in 0.1 seconds" />
+  <meta property="og:description" content="Test your ear across thousands of Bulgarian hits — Solo, Daily 5-Song Challenge, Artist Mode, and Live Party Rooms!" />
+  <meta property="og:image" content="/og-card.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Songspot BG — Guess the Bulgarian song in 0.1 seconds" />
+  <meta name="twitter:description" content="Test your ear across thousands of Bulgarian hits — Solo, Daily 5-Song Challenge, Artist Mode, and Live Party Rooms!" />
+  <meta name="twitter:image" content="/og-card.png" />
+  <meta name="theme-color" content="#090d0a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Songspot BG" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700;800&family=Poppins:ital,wght@0,400;0,500;0,600;0,700;0,800;1,800&family=Press+Start+2P&display=swap" rel="stylesheet" />
+  <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
+  <link rel="stylesheet" href="/styles.css?v=33" />
+  <link rel="stylesheet" href="/styles/modals-party.css?v=1" />
+  <link rel="stylesheet" href="/styles/christmas.css?v=1" />
+</head>
+<body class="spotlight-real layout-wide style-simple">
+  <canvas id="snowCanvas" aria-hidden="true"></canvas>
+  <canvas id="confettiCanvas"></canvas>
+
+  <!-- Top-left Menu Hamburger Button -->
+  <button id="menuBtn" class="corner-btn corner-btn--left" type="button" aria-label="Open menu">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+      <line x1="4" y1="7" x2="20" y2="7"></line>
+      <line x1="4" y1="12" x2="16" y2="12"></line>
+      <line x1="4" y1="17" x2="20" y2="17"></line>
+    </svg>
+  </button>
+
+  <!-- Top-right Language & Script Switcher Button -->
+  <button id="langBtn" class="corner-btn corner-btn--right" type="button" aria-label="Language & display options">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="10"></circle>
+      <line x1="2" y1="12" x2="22" y2="12"></line>
+      <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+    </svg>
+    <span id="langBadgeDot" class="lang-badge-dot">EN</span>
+  </button>
+
+  <!-- Language & Script Popover (populated dynamically from public/js/i18n.js) -->
+  <div id="langPopover" class="lang-popover" role="dialog" aria-label="Language settings" hidden></div>
+
+  <!-- Mobile / Compact Slide-out Options Drawer (<= 1120px) -->
+  <div id="drawerBackdrop" class="drawer-backdrop" hidden></div>
+  <aside id="menuDrawer" class="menu-drawer" role="dialog" aria-label="Songspot BG menu">
+    <div class="drawer-header">
+      <span class="drawer-brand">songspot<span style="color: var(--accent-text)">.bg</span></span>
+      <button id="drawerCloseBtn" class="drawer-close-btn" type="button" aria-label="Close menu">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
+    </div>
+
+    <!-- Player Stats -->
+    <div class="drawer-section">
+      <div class="drawer-section-title" data-i18n="yourStats">Your Stats</div>
+      <div class="stats-grid">
+        <div class="stat-box">
+          <div id="statStreak" class="stat-val">0</div>
+          <div class="stat-lbl" data-i18n="streakLbl">Streak</div>
+        </div>
+        <div class="stat-box">
+          <div id="statBest" class="stat-val">0</div>
+          <div class="stat-lbl" data-i18n="bestLbl">Best</div>
+        </div>
+        <div class="stat-box">
+          <div id="statWins" class="stat-val">0</div>
+          <div class="stat-lbl" data-i18n="winsLbl">Guessed</div>
+        </div>
+      </div>
+      <div class="drawer-mode-btns">
+        <button id="drawerDailyBtn" type="button" class="drawer-mode-btn">
+          <svg class="ui-glyph" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+          <span data-i18n="dailyBtn">Daily Challenge</span>
+        </button>
+        <button id="drawerPartyBtn" type="button" class="drawer-mode-btn">
+          <svg class="ui-glyph" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+          <span data-i18n="partyBtn">Party Room</span>
+        </button>
+        <button id="drawerStatsBtn" type="button" class="drawer-mode-btn">
+          <svg class="ui-glyph" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+          <span data-i18n="statsHistoryBtn">Stats &amp; History</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Game Options -->
+    <div class="drawer-section">
+      <div class="drawer-section-title" data-i18n="optionsTitle">Options</div>
+
+      <div class="drawer-field">
+        <label class="drawer-label" for="drawerGenreSelect" data-i18n="genreLabel">Genre</label>
+        <select id="drawerGenreSelect" class="drawer-select"></select>
+      </div>
+
+      <div id="drawerExcludeField" class="drawer-field">
+        <div class="drawer-label">
+          <span data-i18n="excludeGenresLabel">Exclude genres</span>
+        </div>
+        <div id="drawerExcludeChips" class="exclude-chips-grid"></div>
+      </div>
+
+      <div class="drawer-field">
+        <div class="drawer-label">
+          <span data-i18n="eraLabel">Era</span>
+          <span class="year-range-head-right">
+            <span id="drawerYearCount" class="year-range-count"></span>
+            <button id="drawerYearResetBtn" type="button" class="year-reset-btn" hidden data-i18n="yearReset">Reset</button>
+          </span>
+        </div>
+        <div id="drawerEraCard" class="year-range-card year-range-card--drawer">
+          <div class="year-range-inputs">
+            <input id="drawerYearFromInput" class="year-num-input" type="text" inputmode="numeric" maxlength="4" value="1955" aria-label="From year" />
+            <span class="year-range-dash" aria-hidden="true">–</span>
+            <input id="drawerYearToInput" class="year-num-input" type="text" inputmode="numeric" maxlength="4" value="2026" aria-label="To year" />
+          </div>
+          <div id="drawerYearSliderWrap" class="year-range-slider" style="--from-pct: 0%; --to-pct: 100%;">
+            <div class="year-range-track">
+              <div class="year-range-fill"></div>
+            </div>
+            <input id="drawerYearFromSlider" class="year-range-thumb year-range-thumb--from" type="range" min="1955" max="2026" step="1" value="1955" aria-label="From year" />
+            <input id="drawerYearToSlider" class="year-range-thumb year-range-thumb--to" type="range" min="1955" max="2026" step="1" value="2026" aria-label="To year" />
+          </div>
+        </div>
+      </div>
+
+      <div class="drawer-field">
+        <span class="drawer-label" data-i18n="artistsLabel">Artists</span>
+        <button id="drawerArtistsBtn" type="button" class="drawer-artist-trigger">
+          <span id="drawerArtistsLabel" data-i18n="allArtists">All artists</span>
+          <span>›</span>
+        </button>
+      </div>
+
+      <div class="drawer-field">
+        <div class="drawer-label">
+          <span data-i18n="guessAfterLabel">Guess after</span>
+        </div>
+        <div id="stagePillsRow" class="stage-pills-row">
+          <button type="button" class="stage-toggle-pill is-active" data-stage-sec="0.1">0.1s</button>
+          <button type="button" class="stage-toggle-pill is-active" data-stage-sec="0.5">0.5s</button>
+          <button type="button" class="stage-toggle-pill is-active" data-stage-sec="2">2s</button>
+          <button type="button" class="stage-toggle-pill is-active" data-stage-sec="8">8s</button>
+          <button type="button" class="stage-toggle-pill is-active" data-stage-sec="15">15s</button>
+        </div>
+      </div>
+
+      <div class="drawer-field">
+        <div class="toggle-row">
+          <span class="drawer-label" style="margin:0" data-i18n="autoCycleDiffLabel">Auto-advance difficulty on win</span>
+          <button id="autoCycleDiffSwitch" type="button" class="switch-btn" role="switch" aria-checked="true"></button>
+        </div>
+      </div>
+
+      <div class="drawer-field">
+        <div class="toggle-row">
+          <span class="drawer-label" style="margin:0" data-i18n="bonusYearOptionLabel">Bonus year challenge (on win)</span>
+          <button id="bonusYearSwitch" type="button" class="switch-btn" role="switch" aria-checked="true"></button>
+        </div>
+      </div>
+
+      <div class="drawer-field">
+        <div class="toggle-row">
+          <span class="drawer-label" style="margin:0" data-i18n="easySearchLabel">Easy search (Cyrillic + Latin)</span>
+          <button id="easySearchSwitch" type="button" class="switch-btn" role="switch" aria-checked="true"></button>
+        </div>
+      </div>
+
+      <div class="drawer-field">
+        <div class="drawer-label">
+          <span data-i18n="volumeLabel">Volume</span>
+          <span id="volumeValueLbl" style="font-family: var(--font-mono); font-size: 11px;">45%</span>
+        </div>
+        <input id="volumeSlider" class="volume-slider" type="range" min="0" max="100" value="45" />
+      </div>
+
+      <button id="rerollBtn" type="button" class="reroll-btn" data-i18n="rerollBtn">↻ Reroll new Bulgarian track</button>
+    </div>
+
+    <!-- UI Options -->
+    <div class="drawer-section">
+      <div class="drawer-section-title" data-i18n="uiOptionsTitle">UI Options</div>
+
+      <div class="drawer-field">
+        <div class="drawer-label" data-i18n="spotlightLabel">Spotlight</div>
+        <div class="seg-group">
+          <button type="button" class="seg-btn is-active" data-ui-spotlight="real">Real</button>
+          <button type="button" class="seg-btn" data-ui-spotlight="simple">Simple</button>
+        </div>
+      </div>
+
+      <div class="drawer-field">
+        <div class="drawer-label" data-i18n="layoutLabel">Layout</div>
+        <div class="seg-group">
+          <button type="button" class="seg-btn is-active" data-ui-layout="wide">Wide</button>
+          <button type="button" class="seg-btn" data-ui-layout="tight">Tight</button>
+        </div>
+      </div>
+
+      <div class="drawer-field">
+        <div class="drawer-label" data-i18n="styleLabel">Style</div>
+        <div class="seg-group">
+          <button type="button" class="seg-btn is-active" data-ui-style="simple">Simple</button>
+          <button type="button" class="seg-btn" data-ui-style="arcade">Arcade</button>
+        </div>
+      </div>
+
+      <div id="drawerXmasField" class="drawer-field" hidden>
+        <div class="drawer-label drawer-label--icon">
+          <svg class="ui-glyph" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3L6.5 11H10l-4.5 7h13L14 11h3.5L12 3z"></path><line x1="12" y1="18" x2="12" y2="22"></line></svg>
+          <span data-i18n="christmasThemeLabel">Christmas</span>
+        </div>
+        <div class="seg-group">
+          <button type="button" class="seg-btn is-active" data-ui-xmas="on" data-i18n="toggleOn">On</button>
+          <button type="button" class="seg-btn" data-ui-xmas="off" data-i18n="toggleOff">Off</button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ================= MAIN GAME STAGE ================= -->
+  <main id="topStage" class="game-stage">
+    <!-- Festive Traditional Draped Christmas String Lights (visible in body.theme-christmas) -->
+    <div id="xmasLights" class="xmas-lights" aria-hidden="true"></div>
+    <!-- Conical Spotlight Backdrop -->
+    <div class="stage-lights" aria-hidden="true">
+      <div class="cartoon-cone"></div>
+      <div class="cartoon-frame-line cartoon-frame-line--left"></div>
+      <div class="cartoon-frame-line cartoon-frame-line--right"></div>
+    </div>
+
+    <!-- Left Floating Borderless Rail (Desktop > 1120px, songspot.net style) -->
+    <aside class="side-rail side-rail--left" aria-label="Genre, Era and Difficulty">
+      <div class="rail-party-muted">
+      <div class="rail-heading" data-i18n="genreLabel">Genre</div>
+      <div class="rail-select-wrap">
+        <svg class="rail-select-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+          <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+          <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+          <rect x="14" y="14" width="7" height="7" rx="1"></rect>
+        </svg>
+        <span id="railGenreLabel" class="rail-select-label">All genres</span>
+        <svg class="rail-select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="6 9 12 15 18 9"></polyline>
+        </svg>
+        <select id="railGenreSelect" class="rail-select-native" aria-label="Genre"></select>
+      </div>
+
+      <div id="railExcludeWrap" class="rail-exclude-wrap">
+        <button id="railExcludeBtn" type="button" class="rail-exclude-btn" aria-expanded="false">
+          <span id="railExcludeLabel" class="rail-exclude-label">Exclude genres</span>
+          <svg class="rail-select-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="6 9 12 15 18 9"></polyline>
+          </svg>
+        </button>
+        <div id="railExcludeTray" class="rail-exclude-tray" hidden></div>
+      </div>
+
+      <div class="rail-heading rail-heading--spaced rail-heading--between">
+        <span data-i18n="eraLabel">Era</span>
+        <span class="year-range-head-right">
+          <span id="railYearCount" class="year-range-count"></span>
+          <button id="railYearResetBtn" type="button" class="year-reset-btn" hidden data-i18n="yearReset">Reset</button>
+        </span>
+      </div>
+      <div id="railEraCard" class="year-range-card">
+        <div class="year-range-inputs">
+          <input id="railYearFromInput" class="year-num-input" type="text" inputmode="numeric" maxlength="4" value="1955" aria-label="From year" />
+          <span class="year-range-dash" aria-hidden="true">–</span>
+          <input id="railYearToInput" class="year-num-input" type="text" inputmode="numeric" maxlength="4" value="2026" aria-label="To year" />
+        </div>
+        <div id="railYearSliderWrap" class="year-range-slider" style="--from-pct: 0%; --to-pct: 100%;">
+          <div class="year-range-track">
+            <div class="year-range-fill"></div>
+          </div>
+          <input id="railYearFromSlider" class="year-range-thumb year-range-thumb--from" type="range" min="1955" max="2026" step="1" value="1955" aria-label="From year" />
+          <input id="railYearToSlider" class="year-range-thumb year-range-thumb--to" type="range" min="1955" max="2026" step="1" value="2026" aria-label="To year" />
+        </div>
+      </div>
+
+      <div class="rail-heading rail-heading--spaced" data-i18n="artistsLabel">Artists</div>
+      <button id="railArtistsBtn" type="button" class="rail-select-wrap rail-artist-btn">
+        <svg class="rail-select-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+          <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+          <line x1="12" y1="19" x2="12" y2="23"></line>
+        </svg>
+        <span id="railArtistsLabel" class="rail-select-label" data-i18n="allArtists">All artists</span>
+        <svg class="rail-select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="9 6 15 12 9 18"></polyline>
+        </svg>
+      </button>
+      </div>
+
+      <div class="rail-divider"></div>
+
+      <div class="rail-heading" data-i18n="difficultyLabel">Difficulty</div>
+      <div id="railDifficultyList" class="rail-diff-list" role="group" aria-label="Difficulty">
+        <button type="button" class="rail-diff-btn is-active" data-rail-diff="1" aria-pressed="true">Easy</button>
+        <button type="button" class="rail-diff-btn" data-rail-diff="2" aria-pressed="false">Medium</button>
+        <button type="button" class="rail-diff-btn" data-rail-diff="3" aria-pressed="false">Hard</button>
+        <button type="button" class="rail-diff-btn" data-rail-diff="4" aria-pressed="false">Expert</button>
+        <button type="button" class="rail-diff-btn" data-rail-diff="5" aria-pressed="false">Impossible</button>
+      </div>
+
+      <div class="rail-divider"></div>
+
+      <div class="rail-mode-row">
+        <button id="railDailyBtn" type="button" class="rail-ghost-btn rail-mode-btn">
+          <svg class="ui-glyph" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+          <span data-i18n="dailyShort">Daily</span>
+        </button>
+        <button id="railPartyBtn" type="button" class="rail-ghost-btn rail-mode-btn">
+          <svg class="ui-glyph" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+          <span data-i18n="partyShort">Party</span>
+        </button>
+      </div>
+
+      <button id="railRerollBtn" type="button" class="rail-ghost-btn rail-party-muted">
+        <svg class="ui-glyph" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="23 4 23 10 17 10"></polyline>
+          <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+        </svg>
+        <span data-i18n="rerollShort">Reroll track</span>
+      </button>
+
+      <button id="railStatsRow" type="button" class="rail-stats-row rail-stats-btn" aria-label="Open Stats and History" title="View per-genre stats &amp; history">
+        <div class="rail-stat-item"><strong id="railStatStreak">0</strong><span data-i18n="streakLbl">Streak</span></div>
+        <div class="rail-stat-item"><strong id="railStatBest">0</strong><span data-i18n="bestLbl">Best</span></div>
+        <div class="rail-stat-item"><strong id="railStatWins">0</strong><span data-i18n="winsLbl">Guessed</span></div>
+      </button>
+    </aside>
+
+    <!-- Right Floating Borderless Rail (Desktop > 1120px, songspot.net style) -->
+    <aside class="side-rail side-rail--right" aria-label="Game Controls">
+      <!-- Live Party Scoreboard (shown in Right Rail during active Party match) -->
+      <div id="railPartyBoard" class="rail-party-board" hidden></div>
+
+      <div class="rail-solo-only">
+      <div class="rail-heading" data-i18n="languageHeading">Language</div>
+      <button id="railLangBtn" type="button" class="rail-key-btn rail-lang-btn" aria-haspopup="dialog">
+        <svg class="rail-key-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="2" y1="12" x2="22" y2="12"></line>
+          <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+        </svg>
+        <span id="railLangLabel" class="rail-key-label">English · АБВ</span>
+        <svg class="rail-key-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="6 9 12 15 18 9"></polyline>
+        </svg>
+      </button>
+
+      <div class="rail-divider"></div>
+
+      <div class="rail-heading" data-i18n="searchHeading">Search</div>
+      <button id="railEasySearchRow" type="button" class="rail-key-btn rail-toggle-key" role="switch" aria-checked="true">
+        <svg class="rail-key-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+        <span class="rail-key-label" data-i18n="easySearchShort">Easy search</span>
+        <span class="rail-mini-switch" aria-hidden="true"></span>
+      </button>
+
+      <button id="railAutoCycleRow" type="button" class="rail-key-btn rail-toggle-key rail-toggle-key--sub" role="switch" aria-checked="true" title="Auto-advance difficulty on win">
+        <svg class="rail-key-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="17 1 21 5 17 9"></polyline>
+          <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
+        </svg>
+        <span class="rail-key-label" data-i18n="autoAdvanceShort">Auto-advance</span>
+        <span class="rail-mini-switch" aria-hidden="true"></span>
+      </button>
+
+      <button id="railBonusYearRow" type="button" class="rail-key-btn rail-toggle-key rail-toggle-key--sub" role="switch" aria-checked="true" title="Bonus year challenge (on win)">
+        <svg class="rail-key-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+          <line x1="16" y1="2" x2="16" y2="6"></line>
+          <line x1="8" y1="2" x2="8" y2="6"></line>
+          <line x1="3" y1="10" x2="21" y2="10"></line>
+        </svg>
+        <span class="rail-key-label" data-i18n="bonusYearShort">Bonus year</span>
+        <span class="rail-mini-switch" aria-hidden="true"></span>
+      </button>
+
+      <div class="rail-divider"></div>
+
+      <div class="rail-heading" data-i18n="guessAfterLabel">Guess after</div>
+      <div id="railStagePillsRow" class="rail-stage-grid">
+        <button type="button" class="rail-stage-chip is-active" data-stage-sec="0.1" aria-pressed="true">0.1s</button>
+        <button type="button" class="rail-stage-chip is-active" data-stage-sec="0.5" aria-pressed="true">0.5s</button>
+        <button type="button" class="rail-stage-chip is-active" data-stage-sec="2" aria-pressed="true">2s</button>
+        <button type="button" class="rail-stage-chip is-active" data-stage-sec="8" aria-pressed="true">8s</button>
+        <button type="button" class="rail-stage-chip is-active" data-stage-sec="15" aria-pressed="true">15s</button>
+      </div>
+
+      <div class="rail-divider"></div>
+      </div>
+
+      <div class="rail-heading rail-heading--between">
+        <span data-i18n="volumeLabel">Volume</span>
+        <span id="railVolumeLbl" class="rail-vol-val">45%</span>
+      </div>
+      <input id="railVolumeSlider" class="songspot-slider" type="range" min="0" max="100" value="45" style="--fill: 45%;" aria-label="Volume" />
+
+      <div class="rail-solo-only">
+      <div class="rail-divider"></div>
+
+      <details class="rail-ui-options">
+        <summary class="rail-key-btn rail-summary-key">
+          <span class="rail-key-label" data-i18n="uiOptionsTitle">UI options</span>
+          <svg class="rail-key-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="6 9 12 15 18 9"></polyline>
+          </svg>
+        </summary>
+        <div class="rail-ui-body">
+          <div class="rail-ui-row">
+            <span class="rail-ui-lbl" data-i18n="spotlightLabel">Spotlight</span>
+            <div class="seg-group">
+              <button type="button" class="seg-btn is-active" data-ui-spotlight="real">Real</button>
+              <button type="button" class="seg-btn" data-ui-spotlight="simple">Simple</button>
+            </div>
+          </div>
+          <div class="rail-ui-row">
+            <span class="rail-ui-lbl" data-i18n="layoutLabel">Layout</span>
+            <div class="seg-group">
+              <button type="button" class="seg-btn is-active" data-ui-layout="wide">Wide</button>
+              <button type="button" class="seg-btn" data-ui-layout="tight">Tight</button>
+            </div>
+          </div>
+          <div class="rail-ui-row">
+            <span class="rail-ui-lbl" data-i18n="styleLabel">Style</span>
+            <div class="seg-group">
+              <button type="button" class="seg-btn is-active" data-ui-style="simple">Simple</button>
+              <button type="button" class="seg-btn" data-ui-style="arcade">Arcade</button>
+            </div>
+          </div>
+          <div id="railXmasRow" class="rail-ui-row" hidden>
+            <span class="rail-ui-lbl rail-ui-lbl--icon">
+              <svg class="ui-glyph" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3L6.5 11H10l-4.5 7h13L14 11h3.5L12 3z"></path><line x1="12" y1="18" x2="12" y2="22"></line></svg>
+              <span data-i18n="christmasThemeLabel">Christmas</span>
+            </span>
+            <div class="seg-group">
+              <button type="button" class="seg-btn is-active" data-ui-xmas="on" data-i18n="toggleOn">On</button>
+              <button type="button" class="seg-btn" data-ui-xmas="off" data-i18n="toggleOff">Off</button>
+            </div>
+          </div>
+        </div>
+      </details>
+      </div>
+    </aside>
+
+    <!-- Rolling Wordmark -->
+    <header class="wordmark-wrap">
+      <div class="wordmark-roller" aria-label="songspot bg">
+        <div class="wordmark-track">
+          <span class="wordmark-slot">
+            <span class="wordmark-text wordmark-text--songspot">
+              <svg class="xmas-hat xmas-hat--songspot" viewBox="0 0 64 52" fill="none" aria-hidden="true">
+                <path d="M11 35 C14 14 31 5 51 11 C46 15 44 21 46 28 L49 35 Z" fill="#dc2626"/>
+                <path d="M11 35 C16 18 30 9 47 12 C39 17 36 24 38 35 Z" fill="#ef4444"/>
+                <path d="M47 11 C53 13 57 17 58 22 C54 22 50 20 48 16 Z" fill="#b91c1c"/>
+                <rect x="7" y="32" width="46" height="11" rx="5.5" fill="#f8fafc"/>
+                <rect x="9" y="33" width="42" height="4" rx="2" fill="#ffffff"/>
+                <circle cx="56" cy="23" r="6" fill="#f8fafc"/>
+                <circle cx="55" cy="21.5" r="2.2" fill="#ffffff"/>
+              </svg>songspot</span>
+          </span>
+          <span class="wordmark-slot">
+            <span class="wordmark-text wordmark-text--bgspot">
+              <svg class="xmas-hat xmas-hat--bgspot" viewBox="0 0 64 52" fill="none" aria-hidden="true">
+                <path d="M11 35 C14 14 31 5 51 11 C46 15 44 21 46 28 L49 35 Z" fill="#dc2626"/>
+                <path d="M11 35 C16 18 30 9 47 12 C39 17 36 24 38 35 Z" fill="#ef4444"/>
+                <path d="M47 11 C53 13 57 17 58 22 C54 22 50 20 48 16 Z" fill="#b91c1c"/>
+                <rect x="7" y="32" width="46" height="11" rx="5.5" fill="#f8fafc"/>
+                <rect x="9" y="33" width="42" height="4" rx="2" fill="#ffffff"/>
+                <circle cx="56" cy="23" r="6" fill="#f8fafc"/>
+                <circle cx="55" cy="21.5" r="2.2" fill="#ffffff"/>
+              </svg>bgspot</span>
+          </span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Game Board -->
+    <section class="game-board" aria-label="Songspot BG Game">
+      <div class="game-board-content">
+
+        <!-- Active Mode Banner (Daily Challenge, Multi-Artist Mode, or Live Party Match HUD) -->
+        <div id="modeBanner" class="mode-banner" hidden></div>
+
+        <!-- Inline Party Entry / Lobby View (lives directly on the main stage — no popup modal) -->
+        <div id="partyStagePanel" class="party-stage-panel" hidden></div>
+
+        <!-- Active Round Controls -->
+        <div id="gameControls" class="game-controls">
+          <!-- 1. Era Reel & Streak Row -->
+          <div class="top-filter-row">
+            <div class="filter-mode-wrap" aria-hidden="true"></div>
+
+            <div id="filterReel" class="filter-reel" role="group" aria-label="Era reel">
+              <button id="reelPrevBtn" type="button" class="reel-item reel-item--prev">2020s</button>
+              <button id="reelActiveBtn" type="button" class="reel-item reel-item--active">Any era</button>
+              <button id="reelNextBtn" type="button" class="reel-item reel-item--next">Classic (&lt;2000)</button>
+            </div>
+
+            <div id="streakBadge" class="streak-badge" role="status" hidden>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12 2c.6 3.4-1.4 5.5-2.6 7.2-1.3 1.8-1.4 3.8-.2 5.4.2-1.3.9-2.4 2.1-3.1-.1 2.2 1.2 3.8 1.2 5.6 0 2.2-1.8 3.9-4 3.9A5.5 5.5 0 0 1 3 15.5C3 11.4 6.7 7.9 12 2zm3.8 6.5C18.3 10.8 20 13.4 20 16a7 7 0 0 1-5.8 6.9c1.2-1.4 1.8-3.1 1.8-4.9 0-2.1-.9-4.1-2.1-5.8.7-.9 1.4-2.1 1.9-3.7z"/>
+              </svg>
+              <span id="streakCountTxt">1</span>
+            </div>
+          </div>
+
+          <!-- 2. Difficulty Tabs -->
+          <div id="difficultyTabs" class="difficulty-tabs" role="tablist" aria-label="Difficulty">
+            <button type="button" class="diff-pill is-active" data-diff="1" role="tab" aria-selected="true">Easy</button>
+            <button type="button" class="diff-pill" data-diff="2" role="tab" aria-selected="false">Medium</button>
+            <button type="button" class="diff-pill" data-diff="3" role="tab" aria-selected="false">Hard</button>
+            <button type="button" class="diff-pill" data-diff="4" role="tab" aria-selected="false">Expert</button>
+            <button type="button" class="diff-pill" data-diff="5" role="tab" aria-selected="false">Impossible</button>
+          </div>
+
+          <!-- 3. Segmented Progress Timeline -->
+          <div class="progress-wrap">
+            <div id="progressScrubTooltip" class="progress-scrub-tooltip" hidden>0.0s</div>
+            <div id="progressTrack" class="progress-track" role="slider" tabindex="0" aria-label="Audio timeline scrubber" aria-valuemin="0" aria-valuemax="0.1" aria-valuenow="0">
+              <!-- Populated dynamically based on enabled clip stages -->
+              <div id="progressHoverLine" class="progress-hover-line"></div>
+              <div id="progressPlayhead" class="progress-playhead"></div>
+            </div>
+            <div id="progressMarker" class="progress-marker" style="left: 10%;">
+              <span class="progress-marker-arrow"></span>
+              <span id="progressMarkerLabel" class="progress-marker-label">0.1s</span>
+            </div>
+          </div>
+
+          <!-- 4. Primary Play Button + Clip Duration Readout -->
+          <div class="play-zone">
+            <button id="playBtn" class="play-btn" type="button" aria-label="Play audio snippet">
+              <span id="playIconWrap">
+                <svg width="52" height="52" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M7.5 5.2c0-1.1 1.2-1.8 2.2-1.2l10.6 6.8c.9.6.9 1.9 0 2.4L9.7 20c-1 .6-2.2-.1-2.2-1.2V5.2z"></path>
+                </svg>
+              </span>
+            </button>
+            <span id="playDurationReadout" class="play-duration-readout">0.1s</span>
+          </div>
+
+          <!-- 5. Search & Action Bar (with Party Guess Limit pips & Guessed/Locked Banner) -->
+          <div id="partyGuessesBar" class="party-guesses-bar" hidden></div>
+          <div id="partyGuessedBanner" class="party-guessed-banner" hidden></div>
+          <div id="partyBonusYearBox" class="bonus-year-box bonus-year-box--party" hidden></div>
+          <div id="searchBarRow" class="search-bar">
+            <div class="search-field-wrap">
+              <div id="suggestionsBox" class="suggestions-box" role="listbox" hidden></div>
+              <div id="searchField" class="search-field">
+                <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="11" cy="11" r="8"></circle>
+                  <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+                <input
+                  id="trackInput"
+                  class="search-input"
+                  type="text"
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="Name that track"
+                  aria-label="Search Bulgarian track or artist"
+                />
+                <button id="searchClearBtn" class="search-clear-btn" type="button" aria-label="Clear search" hidden>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <button id="actionBtn" class="action-btn action-btn--skip" type="button">
+              <span id="actionBtnContent">Skip</span>
+            </button>
+          </div>
+
+          <div id="feedbackHint" class="feedback-hint" aria-live="polite"></div>
+          <div id="kbdHintBar" class="kbd-hint-bar" data-i18n="kbdHint">Space replay · Esc skip · Enter next</div>
+        </div>
+
+        <!-- End-of-Game Final Leaderboard (rendered ABOVE the final song reveal) -->
+        <div id="partyEndLeaderboard" class="party-inline-scoreboard party-end-leaderboard is-podium" hidden></div>
+
+        <!-- End-of-Round Win / Loss Reveal Panel -->
+        <div id="resultPanel" class="result-panel" hidden>
+          <div id="resultEyebrow" class="result-eyebrow" hidden>IT WAS_</div>
+          <div class="cover-wrap">
+            <img id="resultCoverImg" class="cover-img" src="" alt="Album artwork" />
+            <button id="coverPreviewBtn" class="cover-preview-btn" type="button" title="Play / pause preview" aria-label="Play or pause full preview">
+              <svg id="coverPreviewIcon" width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+                <rect x="6" y="5" width="4" height="14" rx="1"></rect>
+                <rect x="14" y="5" width="4" height="14" rx="1"></rect>
+              </svg>
+            </button>
+          </div>
+
+          <h2 id="resultTitle" class="result-title">Song Title</h2>
+          <p id="resultMeta" class="result-meta">Artist · Album · Year</p>
+
+          <div class="listen-pills-row">
+            <a id="resultListenLink" class="listen-pill listen-pill--spotify" href="#" target="_blank" rel="noopener noreferrer">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="#1db954" aria-hidden="true">
+                <path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zm5.503 17.308a.75.75 0 0 1-1.031.248c-2.825-1.726-6.381-2.116-10.57-1.159a.75.75 0 0 1-.334-1.462c4.584-1.047 8.517-.596 11.687 1.342a.75.75 0 0 1 .248 1.031zm1.469-3.268a.937.937 0 0 1-1.288.308c-3.234-1.988-8.163-2.564-11.988-1.403a.937.937 0 1 1-.545-1.793c4.37-1.326 9.803-.684 13.513 1.6a.937.937 0 0 1 .308 1.288zm.126-3.403C15.22 8.334 8.823 8.122 5.12 9.246a1.124 1.124 0 1 1-.653-2.152c4.252-1.29 11.318-1.041 15.786 1.612a1.124 1.124 0 1 1-1.155 1.931z"/>
+              </svg>
+              <span id="resultListenText">Listen on Spotify</span>
+              <span>↗</span>
+            </a>
+            <a id="resultYoutubeLink" class="listen-pill listen-pill--yt" href="#" target="_blank" rel="noopener noreferrer" hidden>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="#ff4444" aria-hidden="true">
+                <path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2 31.4 31.4 0 0 0 0 12a31.4 31.4 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31.4 31.4 0 0 0 24 12a31.4 31.4 0 0 0-.5-5.8zM9.6 15.6V8.4l6.3 3.6-6.3 3.6z"/>
+              </svg>
+              <span id="resultYoutubeText">YouTube</span>
+              <span>↗</span>
+            </a>
+            <button id="reportTrackBtn" type="button" class="listen-pill listen-pill--report" title="Report wrong link, views, artist, genre, or year">
+              <svg class="ui-glyph" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path><line x1="4" y1="22" x2="4" y2="15"></line></svg>
+              <span id="reportTrackBtnTxt" data-i18n="reportBtn">Report</span>
+            </button>
+          </div>
+
+          <div id="reportBox" class="report-box" hidden>
+            <div class="report-box-title" data-i18n="reportTitle">Flag an issue with this track</div>
+            <div id="reportReasonRow" class="report-reason-row">
+              <button type="button" class="report-reason-chip is-active" data-reason="wrong_youtube" data-i18n="reportWrongYt">Wrong YouTube link</button>
+              <button type="button" class="report-reason-chip" data-reason="wrong_views" data-i18n="reportWrongViews">Wrong view count</button>
+              <button type="button" class="report-reason-chip" data-reason="wrong_artist" data-i18n="reportWrongArtist">Wrong artist</button>
+              <button type="button" class="report-reason-chip" data-reason="wrong_genre" data-i18n="reportWrongGenre">Wrong genre</button>
+              <button type="button" class="report-reason-chip" data-reason="wrong_date" data-i18n="reportWrongDate">Wrong release date</button>
+            </div>
+            <div class="report-input-row">
+              <input id="reportNoteInput" class="report-note-input" type="text" maxlength="240" placeholder="Optional note or correct YouTube link..." />
+              <button id="reportSubmitBtn" type="button" class="report-submit-btn" data-i18n="reportSubmit">Send report</button>
+            </div>
+            <div id="reportStatusMsg" class="report-status-msg" hidden></div>
+          </div>
+
+          <div id="dailyBenchmarkCard" class="daily-benchmark-card" hidden></div>
+
+          <div id="dailyGenreBar" class="daily-genre-bar" hidden></div>
+
+          <div class="stamp-row">
+            <span id="resultStamp" class="stamp-pill">GUESSED IN 0.1S!</span>
+            <span id="resultStreakPill" class="result-streak-pill" hidden>
+              <svg class="ui-glyph" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"></path></svg>
+              <span id="resultStreakTxt">1 in a row</span>
+            </span>
+          </div>
+
+          <div id="bonusYearBox" class="bonus-year-box" hidden></div>
+
+          <div class="result-actions">
+            <button id="challengeBtn" type="button" class="result-btn result-btn--secondary">
+              <span id="challengeBtnTxt">Challenge your friend</span>
+            </button>
+            <button id="partyRematchBtn" type="button" class="result-btn result-btn--primary" hidden>
+              <span id="partyRematchBtnTxt">Rematch</span>
+            </button>
+            <button id="nextRoundBtn" type="button" class="result-btn result-btn--primary">
+              <span id="nextRoundBtnTxt">Next</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Inline Party Scoreboard / Final Podium (mobile live strip + desktop final podium) -->
+        <div id="partyInlineScoreboard" class="party-inline-scoreboard" hidden></div>
+
+      </div>
+    </section>
+
+    <!-- Bottom Discover Strip (Quick Bulgarian Mode Presets) -->
+    <div class="discover-strip">
+      <div id="discoverCards" class="discover-cards">
+        <button type="button" class="discover-card" data-preset-genre="folk" data-preset-era="any">
+          <span class="discover-card-check">✓</span>
+          <span class="discover-card-title">Folkspot</span>
+          <span class="discover-card-sub" data-i18n="cardFolkSub">Valya Balkanska, Slavka Kalcheva &amp; more</span>
+        </button>
+        <button type="button" class="discover-card" data-preset-genre="estrada" data-preset-era="any">
+          <span class="discover-card-check">✓</span>
+          <span class="discover-card-title">Estradaspot</span>
+          <span class="discover-card-sub" data-i18n="cardEstradaSub">Lili Ivanova, Vasil Naydenov &amp; more</span>
+        </button>
+        <button type="button" class="discover-card" data-preset-genre="popfolk" data-preset-era="any">
+          <span class="discover-card-check">✓</span>
+          <span class="discover-card-title">Balkanspot</span>
+          <span class="discover-card-sub" data-i18n="cardPopfolkSub">Azis, Galena, Preslava, Slavi &amp; more</span>
+        </button>
+        <button type="button" class="discover-card is-active" data-preset-genre="all" data-preset-era="any">
+          <span class="discover-card-check">✓</span>
+          <span class="discover-card-title">Songspot BG</span>
+          <span class="discover-card-sub" data-i18n="cardAllSub">All Bulgarian hits from 0.1s</span>
+        </button>
+        <button type="button" class="discover-card" data-preset-genre="pop" data-preset-era="any">
+          <span class="discover-card-check">✓</span>
+          <span class="discover-card-title">Popspot</span>
+          <span class="discover-card-sub" data-i18n="cardPopSub">Grafa, Lubo Kirov, DARA, Miro &amp; more</span>
+        </button>
+        <button type="button" class="discover-card" data-preset-genre="rap" data-preset-era="any">
+          <span class="discover-card-check">✓</span>
+          <span class="discover-card-title">Rapspot</span>
+          <span class="discover-card-sub" data-i18n="cardRapSub">Upsurt, Krisko, 100 Kila, V:RGO &amp; more</span>
+        </button>
+        <button type="button" class="discover-card" data-preset-genre="trap" data-preset-era="any">
+          <span class="discover-card-check">✓</span>
+          <span class="discover-card-title">Trapspot</span>
+          <span class="discover-card-sub" data-i18n="cardTrapSub">BNR, MBT, T19C, FYRE, SHUNAKA &amp; more</span>
+        </button>
+        <button type="button" class="discover-card" data-preset-genre="alt" data-preset-era="any">
+          <span class="discover-card-check">✓</span>
+          <span class="discover-card-title">Indiespot</span>
+          <span class="discover-card-sub" data-i18n="cardAltSub">Molec, Kerana, Hayes &amp; Y &amp; more</span>
+        </button>
+        <button type="button" class="discover-card" data-preset-genre="rock" data-preset-era="any">
+          <span class="discover-card-check">✓</span>
+          <span class="discover-card-title">Rockspot</span>
+          <span class="discover-card-sub" data-i18n="cardRockSub">Shturcite, FSB, B.T.R., D2 &amp; more</span>
+        </button>
+      </div>
+      <div class="discover-label" data-i18n="discoverModesLabel">DISCOVER BULGARIAN MODES</div>
+    </div>
+  </main>
+
+  <!-- ================= BELOW-THE-FOLD HOW TO PLAY, GENRES, ERAS & FAQ ================= -->
+  <section class="info-sections" aria-label="About Songspot BG">
+    <div class="info-block">
+      <div class="info-eyebrow" data-i18n="aboutEyebrow">About Songspot BG</div>
+      <h2 class="info-title" data-i18n="aboutHeadline">Guess the Bulgarian song in 0.1 seconds</h2>
+      <p class="info-text" data-i18n="aboutBody">
+        Test your ear across 60+ years of Bulgarian music — from timeless Estrada, Folk, and Rock classics by Vasil Naydenov, Lili Ivanova, Shturcite, Signal, and FSB to modern Pop, Rap, Trap, Indie / Alt, and Pop-Folk hits by Grafa, Lubo Kirov, Molec, Upsurt, Krisko, V:RGO, BNR, DARA, Azis, and Galena. Search effortlessly in either Cyrillic or Latin ("shlyokavitsa")!
+      </p>
+    </div>
+
+    <div class="info-block" id="how-to-play">
+      <div class="info-eyebrow" data-i18n="howToPlayEyebrow">Rules</div>
+      <h3 class="info-title" data-i18n="howToPlayTitle">How to play</h3>
+      <div class="steps-cards">
+        <div class="step-card">
+          <div class="step-num">01 · 0.1s</div>
+          <h4 data-i18n="step1Title">Listen to the clip</h4>
+          <p data-i18n="step1Body">Tap the glowing Play button to hear an ultra-short 0.1-second slice of a Bulgarian hit. Replay it as many times as you want.</p>
+        </div>
+        <div class="step-card">
+          <div class="step-num">02 · CYR / LAT</div>
+          <h4 data-i18n="step2Title">Search in Cyrillic or Latin</h4>
+          <p data-i18n="step2Body">Type the song title or artist in Bulgarian Cyrillic ("Телефонна любов") or Latin ("Telefonna lyubov" / "bqla roza") and submit your guess.</p>
+        </div>
+        <div class="step-card">
+          <div class="step-num">03 · UNLOCK</div>
+          <h4 data-i18n="step3Title">Unlock longer clips</h4>
+          <p data-i18n="step3Body">Stuck? Hit Skip (or make a guess) to unlock 0.5s, 2s, 8s, and 15s of the track. Build your streak and challenge friends with a direct link!</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="info-block">
+      <div class="info-eyebrow" data-i18n="pickGenreEyebrow">Categories</div>
+      <h3 class="info-title" data-i18n="pickGenreTitle">Pick a Bulgarian genre</h3>
+      <div id="bottomGenreChips" class="chip-cloud"></div>
+    </div>
+
+    <div class="info-block">
+      <div class="info-eyebrow" data-i18n="pickEraEyebrow">Decades</div>
+      <h3 class="info-title" data-i18n="pickEraTitle">Choose an era</h3>
+      <div id="bottomEraChips" class="chip-cloud"></div>
+    </div>
+
+    <div class="info-block" id="faq">
+      <div class="info-eyebrow" data-i18n="faqEyebrow">FAQ</div>
+      <h3 class="info-title" data-i18n="faqTitle">Quick questions</h3>
+      <div class="faq-list">
+        <details class="faq-item">
+          <summary data-i18n="faq1Q">Can I type Bulgarian song names using a Latin keyboard?</summary>
+          <p data-i18n="faq1A">Yes! Smart Bulgarian transliteration is built in. Whether you type "Бяла роза", "Byala roza", or "Bqla roza", or search by artist like "Shturcite" / "Щурците" or "6turtzite", the search bar finds the exact Bulgarian track.</p>
+        </details>
+        <details class="faq-item">
+          <summary data-i18n="faq2Q">Is there a daily limit?</summary>
+          <p data-i18n="faq2A">No daily lockouts — you can play unlimited rounds back-to-back, switch genres, eras, artists, or difficulties at any time, plus test yourself in the Daily Challenge (global &amp; per-genre) and Live Party Rooms with friends.</p>
+        </details>
+        <details class="faq-item">
+          <summary data-i18n="faq3Q">How do difficulty levels work?</summary>
+          <p data-i18n="faq3A">Easy features iconic Bulgarian mega-hits everyone knows from the first chord. Medium and Hard expand into chart hits and fan favorites, while Expert and Impossible test deep Bulgarian music knowledge and tougher audio entry points.</p>
+        </details>
+        <details class="faq-item">
+          <summary data-i18n="faq4Q">How do Party Rooms work?</summary>
+          <p data-i18n="faq4A">Create a room, share the 6-character code or invite link, and race friends on the exact same synchronized 0.1s clip! Guessing faster earns more points, and even naming the right artist gives partial points.</p>
+        </details>
+      </div>
+    </div>
+
+    <footer class="site-footer">
+      <span data-i18n="footerCredit">© 2026 Songspot BG · Inspired by Songspot.net · Audio previews via Apple Music &amp; Deezer</span>
+      <a href="#topStage" class="back-top-link" data-i18n="backToGame">↑ Back to the game</a>
+    </footer>
+  </section>
+
+  <!-- ================= MODALS: ARTIST MODE, STATS/HISTORY, PARTY ROOMS ================= -->
+  <div id="artistBackdrop" class="modal-backdrop" hidden></div>
+  <div id="artistModal" class="ss-modal" role="dialog" aria-modal="true" aria-labelledby="artistModalTitle" hidden>
+    <div class="ss-modal-header">
+      <div>
+        <h3 id="artistModalTitle" class="ss-modal-title" data-i18n="artistModalTitle">Artist Mode</h3>
+        <p class="modal-sub" data-i18n="artistModalSub">Pick one or multiple Bulgarian artists to quiz strictly from their tracks.</p>
+      </div>
+      <button id="artistCloseBtn" type="button" class="drawer-close-btn" aria-label="Close">✕</button>
+    </div>
+    <div class="ss-modal-body">
+      <div id="artistSelectedChips" class="artist-selected-chips" hidden></div>
+      <input id="artistSearchInput" class="modal-input" type="text" autocomplete="off" spellcheck="false" placeholder="Search artists (Cyrillic or Latin)..." />
+      <div id="artistPickerList" class="artist-picker-list"></div>
+    </div>
+    <div class="ss-modal-footer">
+      <button id="artistClearBtn" type="button" class="result-btn result-btn--secondary" data-i18n="artistClearAll">Clear all</button>
+      <button id="artistApplyBtn" type="button" class="result-btn result-btn--primary" data-i18n="artistApply">Play selected</button>
+    </div>
+  </div>
+
+  <div id="statsBackdrop" class="modal-backdrop" hidden></div>
+  <div id="statsModal" class="ss-modal ss-modal--wide" role="dialog" aria-modal="true" aria-labelledby="statsModalTitle" hidden>
+    <div class="ss-modal-header">
+      <h3 id="statsModalTitle" class="ss-modal-title" data-i18n="statsModalTitle">Your Stats &amp; History</h3>
+      <button id="statsCloseBtn" type="button" class="drawer-close-btn" aria-label="Close">✕</button>
+    </div>
+    <div id="statsModalBody" class="ss-modal-body"></div>
+  </div>
+
+  <script type="module" src="/js/app.js?v=41"></script>
+</body>
+</html>

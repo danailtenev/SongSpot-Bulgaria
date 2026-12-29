@@ -1,0 +1,33 @@
+# Local private infrastructure & multi-host ops guides
+projectinfo(macos).md
+projectinfo(linux).md
+
+# Live runtime data (mutates in production; auto-created on startup)
+data/stats.json
+data/reports.jsonl
+data/reports.processed.jsonl
+data/.preview-sweep-checkpoint.json
+
+# Catalog toolkit caches, staging artifacts & pre-write backups
+.cache/
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Dependencies & logs
+node_modules/
+npm-debug.log*
+*.log
+
+# Python bytecode (if any local tooling is run)
+__pycache__/
+*.py[cod]
+
+# OS / editor metadata
+.DS_Store
+._*
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,42 @@
+{
+  "name": "songspot-bg",
+  "version": "1.0.0",
+  "description": "Songspot BG — Guess the Bulgarian hit song from 0.1 seconds of audio",
+  "author": "Danail Tenev",
+  "license": "MIT",
+  "homepage": "https://github.com/notdido/SongSpot-Bulgaria#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/notdido/SongSpot-Bulgaria.git"
+  },
+  "bugs": {
+    "url": "https://github.com/notdido/SongSpot-Bulgaria/issues"
+  },
+  "type": "module",
+  "keywords": [
+    "music-game",
+    "bulgarian-music",
+    "song-guessing-game",
+    "web-audio-api",
+    "websocket",
+    "multiplayer",
+    "zero-dependencies",
+    "nodejs"
+  ],
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "check": "node scripts/check.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "catalog": "node scripts/catalog.mjs",
+    "validate:catalog": "node scripts/validate_catalog.mjs",
+    "sync:youtube": "node scripts/catalog.mjs sync-youtube",
+    "sync:years": "node scripts/catalog.mjs sync-years",
+    "sync:spotify": "node scripts/catalog.mjs sync-spotify",
+    "calibrate:catalog": "node scripts/catalog.mjs calibrate",
+    "stats": "node scripts/stats.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

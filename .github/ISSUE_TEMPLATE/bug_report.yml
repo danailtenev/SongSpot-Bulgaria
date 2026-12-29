@@ -1,0 +1,37 @@
+name: Bug Report
+description: Report a gameplay, audio, Party Room, or UI bug.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the bug and what you expected to happen instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Go to ...
+        2. Click ...
+        3. Observe ...
+    validations:
+      required: true
+
+  - type: input
+    id: env
+    attributes:
+      label: Device, OS & Browser
+      placeholder: e.g. iPhone 15 / iOS 18 Safari, or Windows 11 / Chrome 131
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Screenshots or Console Errors (optional)
+      description: Paste any browser console errors or attach a screenshot.

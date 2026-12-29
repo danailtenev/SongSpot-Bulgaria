@@ -1,0 +1,17 @@
+name: Feature Request
+description: Propose a new game mode, UX improvement, or tooling enhancement.
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Feature Description
+      description: What problem does this solve or how does it improve gameplay / developer experience?
+    validations:
+      required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: Suggested Implementation or UX Notes (optional)

@@ -1,0 +1,55 @@
+name: Suggest or Report a Song
+description: Request a missing Bulgarian hit/artist or report wrong metadata (year, genre, YouTube link, dead audio preview).
+title: "[Song] "
+labels: ["catalog"]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Request Type
+      options:
+        - Suggest a missing song / artist
+        - Wrong release year
+        - Wrong genre
+        - Wrong YouTube video or view count
+        - Dead / unplayable audio preview
+        - Typo in title or artist name
+    validations:
+      required: true
+
+  - type: input
+    id: artist
+    attributes:
+      label: Artist
+      placeholder: e.g. Графа / Grafa
+    validations:
+      required: true
+
+  - type: input
+    id: title
+    attributes:
+      label: Song Title (or "Full artist discography")
+      placeholder: e.g. Невидим
+    validations:
+      required: true
+
+  - type: dropdown
+    id: genre
+    attributes:
+      label: Genre
+      options:
+        - pop
+        - rap
+        - trap
+        - popfolk
+        - rock
+        - estrada
+        - alt
+        - folk
+
+  - type: textarea
+    id: details
+    attributes:
+      label: Details / Links
+      description: Optional Deezer, Apple Music, or official YouTube link, or corrected year/notes.
+      placeholder: "https://www.youtube.com/watch?v=..."

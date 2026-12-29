@@ -1,0 +1,10 @@
+# Plain text artist list — one artist per line.
+# Format options:
+#   Artist Name                               (requires --genre on CLI)
+#   Artist Name | genre
+#   Artist Name | genre | anchor1; anchor2
+#   Artist Name | genre | anchor1; anchor2 | cap
+
+Графа | pop | Ако има рай; Невидим | 25
+Остава | rock | Шоколад; Океан | 20
+Мила Роберт | pop

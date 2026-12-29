@@ -1,0 +1,18 @@
+services:
+  songspot-bg:
+    build: .
+    container_name: songspot-bg
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "3000"
+      DATA_DIR: "/data"
+      MAX_AUDIO_CACHE: "${MAX_AUDIO_CACHE:-250}"
+      TRUST_PROXY: "${TRUST_PROXY:-false}"
+    volumes:
+      - songspot_data:/data
+
+volumes:
+  songspot_data:

@@ -1,0 +1,31 @@
+{
+  "artists": [
+    {
+      "name": "Графа",
+      "latin": "Grafa",
+      "genre": "pop",
+      "anchors": ["Ако има рай", "Давам всичко за теб", "Невидим"],
+      "cap": 25,
+      "minYear": 1995,
+      "aliases": "Владимир Ампов",
+      "strictRegion": false
+    },
+    {
+      "name": "ALMA",
+      "latin": "ALMA",
+      "genre": "pop",
+      "anchors": ["ALMA Perfect Virginia Records", "ALMA Be Alright"],
+      "cap": 15,
+      "minYear": 2018,
+      "strictRegion": true
+    },
+    {
+      "name": "Щурците",
+      "latin": "Shturcite",
+      "genre": "rock",
+      "anchors": ["Клетва", "Две следи", "Вкусът на времето"],
+      "cap": 20,
+      "minYear": 1967
+    }
+  ]
+}
