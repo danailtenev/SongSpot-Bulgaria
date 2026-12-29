@@ -4,13 +4,13 @@
   "description": "Songspot BG — Guess the Bulgarian hit song from 0.1 seconds of audio",
   "author": "Danail Tenev",
   "license": "MIT",
-  "homepage": "https://github.com/notdido/SongSpot-Bulgaria#readme",
+  "homepage": "https://github.com/danailtenev/SongSpot-Bulgaria#readme",
   "repository": {
     "type": "git",
-    "url": "https://github.com/notdido/SongSpot-Bulgaria.git"
+    "url": "https://github.com/danailtenev/SongSpot-Bulgaria.git"
   },
   "bugs": {
-    "url": "https://github.com/notdido/SongSpot-Bulgaria/issues"
+    "url": "https://github.com/danailtenev/SongSpot-Bulgaria/issues"
   },
   "type": "module",
   "keywords": [

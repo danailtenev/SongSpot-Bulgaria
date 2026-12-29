@@ -1,6 +1,6 @@
 # Songspot BG 🇧🇬🎵
 
-[![CI](https://github.com/notdido/SongSpot-Bulgaria/actions/workflows/ci.yml/badge.svg)](https://github.com/notdido/SongSpot-Bulgaria/actions/workflows/ci.yml)
+[![CI](https://github.com/danailtenev/SongSpot-Bulgaria/actions/workflows/ci.yml/badge.svg)](https://github.com/danailtenev/SongSpot-Bulgaria/actions/workflows/ci.yml)
 ![Node.js >= 18](https://img.shields.io/badge/node-%3E%3D18-19df70?style=flat-square&logo=node.js&logoColor=white)
 ![Zero Dependencies](https://img.shields.io/badge/dependencies-0-19df70?style=flat-square)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
@@ -41,7 +41,7 @@ Play solo, take on the deterministic Daily 5-Song Challenge with anonymous globa
 Requires **Node.js ≥ 18** — zero `npm install` needed:
 
 ```bash
-git clone https://github.com/notdido/SongSpot-Bulgaria.git
+git clone https://github.com/danailtenev/SongSpot-Bulgaria.git
 cd SongSpot-Bulgaria
 npm start
 ```
