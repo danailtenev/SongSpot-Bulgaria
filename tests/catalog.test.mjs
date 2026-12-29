@@ -80,10 +80,12 @@ test('catalog text filters, sequels, excluded artists & regional anti-homonym ru
   assert.equal(isCleanTitle('Клетва (Instrumental)', { allowInstrumental: true }), true);
 
   assert.equal(isArtistExcluded('Кристо', preset), true);
-  assert.equal(isArtistExcluded('Торино и Пашата', preset), true);
-  assert.equal(isArtistExcluded('Спенс', preset), true);
-  assert.equal(isArtistExcluded('F.O.', preset), true);
+  assert.equal(isArtistExcluded('Kristo', preset), true);
   assert.equal(isArtistExcluded('Криско', preset), false);
+  const customExcludePreset = { excludedArtists: ['торино и пашата', 'спенс', 'f.o.'] };
+  assert.equal(isArtistExcluded('Торино и Пашата', customExcludePreset), true);
+  assert.equal(isArtistExcluded('Спенс', customExcludePreset), true);
+  assert.equal(isArtistExcluded('F.O.', customExcludePreset), true);
 
   const almaSeed = normalizeArtistSeed({ name: 'ALMA', genre: 'pop', strictRegion: true }, { preset });
   assert.equal(isRegionValidated(almaSeed, { title: 'Chasing Highs', album: 'Heavy Rules', label: 'PME Records', contribs: ['ALMA'] }, preset), false);
@@ -217,7 +219,7 @@ test('catalog pipeline: merge quarantine, difficulty calibration, Cyrillic norma
       });
     }
     staged.push({ ...staged[0], id: 'bg-dz-99999', deezerId: 99999, title: 'Без YouTube', youtubeId: null, youtubeViews: 0 });
-    staged.push({ ...staged[0], id: 'bg-dz-88888', deezerId: 88888, artist: 'Спенс', artistLatin: 'Spens', title: 'Блокирана', youtubeId: 'BlockedVid1' });
+    staged.push({ ...staged[0], id: 'bg-dz-88888', deezerId: 88888, artist: 'Кристо', artistLatin: 'Kristo', title: 'Блокирана', youtubeId: 'BlockedVid1' });
 
     const { merged, added, quarantined, skippedDupes } = await mergeIntoCatalog([], staged, {
       preset,
