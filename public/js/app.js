@@ -16,8 +16,8 @@ import {
   isValidScriptMode,
   getDict,
   getLabel
-} from './i18n.js?v=20';
-import { createLangSwitcherController } from './langSwitcher.js?v=1';
+} from './i18n.js?v=21';
+import { createLangSwitcherController } from './langSwitcher.js?v=2';
 import { fireConfetti } from './confetti.js?v=2';
 import { createSnowEffect, renderChristmasLights } from './snow.js?v=3';
 import { icon } from './icons.js?v=2';
@@ -31,7 +31,7 @@ import {
   saveDailyOutcome,
   buildDailyPackShareText
 } from './statsStore.js?v=8';
-import { createPartyController } from './partyClient.js?v=30';
+import { createPartyController } from './partyClient.js?v=31';
 import {
   ALL_STAGES,
   DIFF_ACCENT_HEX,
@@ -47,11 +47,11 @@ import {
   isMatchingTrack
 } from './utils.js?v=1';
 import { createBonusYearController } from './bonusYear.js?v=1';
-import { createYearSliderController } from './yearSlider.js?v=1';
+import { createYearSliderController } from './yearSlider.js?v=2';
 import { createTimelineController } from './timeline.js?v=1';
-import { createDailyController } from './dailyMode.js?v=2';
-import { createArtistModalController } from './artistModal.js?v=2';
-import { createStatsModalController } from './statsModal.js?v=2';
+import { createDailyController } from './dailyMode.js?v=3';
+import { createArtistModalController } from './artistModal.js?v=3';
+import { createStatsModalController } from './statsModal.js?v=3';
 
 const STORAGE_KEY = 'songspot_bg_prefs_v1';
 const DAILY_TIP_HIDE_KEY = 'songspot_bg_hide_daily_genre_tip';
@@ -164,7 +164,6 @@ const el = {
   drawerExcludeField: document.getElementById('drawerExcludeField'),
   drawerExcludeChips: document.getElementById('drawerExcludeChips'),
   drawerEraCard: document.getElementById('drawerEraCard'),
-  drawerYearCount: document.getElementById('drawerYearCount'),
   drawerYearResetBtn: document.getElementById('drawerYearResetBtn'),
   drawerYearFromInput: document.getElementById('drawerYearFromInput'),
   drawerYearToInput: document.getElementById('drawerYearToInput'),
@@ -190,7 +189,6 @@ const el = {
   railExcludeLabel: document.getElementById('railExcludeLabel'),
   railExcludeTray: document.getElementById('railExcludeTray'),
   railEraCard: document.getElementById('railEraCard'),
-  railYearCount: document.getElementById('railYearCount'),
   railYearResetBtn: document.getElementById('railYearResetBtn'),
   railYearFromInput: document.getElementById('railYearFromInput'),
   railYearToInput: document.getElementById('railYearToInput'),

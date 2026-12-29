@@ -1,4 +1,4 @@
-import { GENRES, getLabel } from './i18n.js?v=20';
+import { GENRES, getLabel } from './i18n.js?v=21';
 import { icon } from './icons.js?v=2';
 import { clearStatsHistory } from './statsStore.js?v=8';
 import { FALLBACK_COVER_THUMB, escapeHtml } from './utils.js?v=1';

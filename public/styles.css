@@ -2196,6 +2196,36 @@ body.layout-tight .game-controls {
   font-size: 12px;
   color: rgba(255, 255, 255, 0.38);
 }
+.site-footer-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.footer-github-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 0.18s ease, background 0.18s ease, color 0.18s ease, transform 0.15s ease;
+}
+.footer-github-btn:hover {
+  border-color: rgba(var(--accent-rgb), 0.45);
+  background: rgba(var(--accent-rgb), 0.12);
+  color: #fff;
+  transform: translateY(-1px);
+}
+.footer-github-arrow {
+  font-size: 11px;
+  opacity: 0.65;
+}
 .back-top-link {
   color: var(--accent-text);
   text-decoration: none;

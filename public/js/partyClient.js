@@ -1,4 +1,4 @@
-import { GENRES, DIFFICULTIES, getLabel } from './i18n.js?v=20';
+import { GENRES, DIFFICULTIES, getLabel } from './i18n.js?v=21';
 import { normalizeArtistKey, songMatchesSelectedArtists } from './searchEngine.js?v=9';
 import { icon } from './icons.js?v=2';
 import {

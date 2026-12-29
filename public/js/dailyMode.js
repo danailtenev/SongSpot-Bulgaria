@@ -1,4 +1,4 @@
-import { GENRES, DIFFICULTIES, getLabel } from './i18n.js?v=20';
+import { GENRES, DIFFICULTIES, getLabel } from './i18n.js?v=21';
 import { icon } from './icons.js?v=2';
 import { getDailyTierResult, getDailyPackProgress } from './statsStore.js?v=8';
 import { ALL_STAGES, escapeHtml } from './utils.js?v=1';

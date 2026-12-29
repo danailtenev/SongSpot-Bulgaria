@@ -138,6 +138,7 @@ export default {
     faq4Q: 'How do Party Rooms work?',
     faq4A: 'Create a room, share the 6-character code or invite link, and race friends on the exact same synchronized 0.1s clip! Guessing faster earns more points, naming the right artist gives partial points, and each clip caps guesses (2 on 0.1s, 3 on longer clips) to keep matches fair.',
     footerCredit: '© 2026 Songspot BG · Inspired by Songspot.net · Audio previews via Apple Music & Deezer',
+    footerGithub: 'GitHub',
     backToGame: '↑ Back to the game',
     // Artist Mode
     artistsLabel: 'Artists',

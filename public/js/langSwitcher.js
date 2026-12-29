@@ -5,7 +5,7 @@ import {
   getScriptMode,
   isValidLang,
   isValidScriptMode
-} from './i18n.js?v=20';
+} from './i18n.js?v=21';
 import { escapeHtml } from './utils.js?v=1';
 
 /**

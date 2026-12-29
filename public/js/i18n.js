@@ -1,5 +1,5 @@
-import en from './i18n/en.js?v=1';
-import bg from './i18n/bg.js?v=1';
+import en from './i18n/en.js?v=2';
+import bg from './i18n/bg.js?v=2';
 
 /**
  * Modular i18n registry.

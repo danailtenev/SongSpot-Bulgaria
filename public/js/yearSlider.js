@@ -142,25 +142,21 @@ export function createYearSliderController({
     const widgets = [
       {
         card: el.railEraCard,
-        countEl: el.railYearCount,
         resetBtn: el.railYearResetBtn,
         fromInput: el.railYearFromInput,
         toInput: el.railYearToInput,
         sliderWrap: el.railYearSliderWrap,
         fromSlider: el.railYearFromSlider,
-        toSlider: el.railYearToSlider,
-        compactCount: true
+        toSlider: el.railYearToSlider
       },
       {
         card: el.drawerEraCard,
-        countEl: el.drawerYearCount,
         resetBtn: el.drawerYearResetBtn,
         fromInput: el.drawerYearFromInput,
         toInput: el.drawerYearToInput,
         sliderWrap: el.drawerYearSliderWrap,
         fromSlider: el.drawerYearFromSlider,
-        toSlider: el.drawerYearToSlider,
-        compactCount: false
+        toSlider: el.drawerYearToSlider
       }
     ];
 
@@ -197,15 +193,6 @@ export function createYearSliderController({
         if (document.activeElement !== w.toInput) w.toInput.value = String(to);
         w.toInput.disabled = isDisabled;
         w.toInput.setAttribute('aria-label', dict.yearToAria);
-      }
-      if (w.countEl) {
-        if (typeof count === 'number') {
-          w.countEl.textContent = w.compactCount ? count.toLocaleString('en-US') : dict.yearTracksCount(count);
-          w.countEl.classList.toggle('is-empty', isEmpty);
-        } else {
-          w.countEl.textContent = '';
-          w.countEl.classList.remove('is-empty');
-        }
       }
       if (w.resetBtn) {
         w.resetBtn.hidden = !isFiltered;

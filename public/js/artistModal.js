@@ -1,4 +1,4 @@
-import { GENRES, getLabel } from './i18n.js?v=20';
+import { GENRES, getLabel } from './i18n.js?v=21';
 import { normalizeBgPhonetic } from './searchEngine.js?v=9';
 import { escapeHtml } from './utils.js?v=1';
 
