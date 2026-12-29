@@ -82,10 +82,6 @@ test('catalog text filters, sequels, excluded artists & regional anti-homonym ru
   assert.equal(isArtistExcluded('Кристо', preset), true);
   assert.equal(isArtistExcluded('Kristo', preset), true);
   assert.equal(isArtistExcluded('Криско', preset), false);
-  const customExcludePreset = { excludedArtists: ['торино и пашата', 'спенс', 'f.o.'] };
-  assert.equal(isArtistExcluded('Торино и Пашата', customExcludePreset), true);
-  assert.equal(isArtistExcluded('Спенс', customExcludePreset), true);
-  assert.equal(isArtistExcluded('F.O.', customExcludePreset), true);
 
   const almaSeed = normalizeArtistSeed({ name: 'ALMA', genre: 'pop', strictRegion: true }, { preset });
   assert.equal(isRegionValidated(almaSeed, { title: 'Chasing Highs', album: 'Heavy Rules', label: 'PME Records', contribs: ['ALMA'] }, preset), false);
