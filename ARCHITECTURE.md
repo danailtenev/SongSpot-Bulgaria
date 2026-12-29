@@ -1,12 +1,12 @@
 # Songspot BG — Architecture & Developer Guide
 
-**Songspot BG** is a zero-dependency Node.js (`>= 18`, ES Modules) + vanilla browser ES Modules music guessing game where players identify Bulgarian hit songs from progressive audio clips (`0.1s → 0.5s → 2s → 8s → 15s`).
+**Songspot BG** is a Node.js (`>= 18`, ES Modules) + vanilla browser ES Modules music guessing game where players identify Bulgarian hit songs from progressive audio clips (`0.1s → 0.5s → 2s → 8s → 15s`).
 
 ---
 
 ## 1. Codebase Overview
 
-Zero external `npm` runtime dependencies (`package.json` uses `"type": "module"`).
+Built on the Node.js standard library (`package.json` uses `"type": "module"`).
 
 ### Backend (`src/`)
 - **`src/server.js`**: HTTP server (`createAppServer()` factory + direct CLI runner), static SPA host, and WebSocket upgrade router.
@@ -22,7 +22,7 @@ Zero external `npm` runtime dependencies (`package.json` uses `"type": "module"`
   - **Server-authoritative Bonus Year (`bonusYear: true` default):** Masks `year`/`era` as `null` on the wire during `year_bonus` until reveal; scores `+200` exact, `+120` ±1 yr, `+60` ±2 yrs.
   - **Host Moderation, Spectating & AFK Auto-Skip:** Host-only `kick` (closes WS `4003`) & `transfer-host` (plus 20s disconnect auto-transfer), `spectate` toggle, and automatic `isAfk` exclusion after 2 consecutive non-interactive rounds.
   - **Series Wins & Quick Rematch:** Room-persistent `seriesWins` across matches; host `rematch` enforces a 7s podium cooldown (`FINISH_LOBBY_COOLDOWN_MS`) while keeping `seriesWins` and `playedIds`.
-- **`src/wsLite.js`**: Zero-dependency RFC 6455 WebSocket server (validates `Sec-WebSocket-Version: 13`, enforces client-to-server frame masking, handles fragmented text frames, ping/pong, close codes `1002`/`1009`) designed to stream cleanly through reverse proxies and tunnels without buffering.
+- **`src/wsLite.js`**: Lightweight RFC 6455 WebSocket server (validates `Sec-WebSocket-Version: 13`, enforces client-to-server frame masking, handles fragmented text frames, ping/pong, close codes `1002`/`1009`) designed to stream cleanly through reverse proxies and tunnels without buffering.
 - **`src/visitorStats.js`**: Privacy-first anonymous aggregate analytics (`data/stats.json`). Uses an ephemeral in-RAM HMAC-SHA256 salt (wiped at midnight `Europe/Sofia` and on restart) for daily unique counts and Daily benchmark deduplication. Stores **zero** IPs, cookies, or PII. `/api/stats` returns `404` for non-localhost/non-Tailscale or proxied traffic.
 
 ### Frontend (`public/`)
@@ -45,11 +45,11 @@ Zero external `npm` runtime dependencies (`package.json` uses `"type": "module"`
 - **`public/manifest.json` & `public/sw.js`**: Minimal PWA shell (caches only `/icons/*` and `/manifest.json` so code updates apply immediately).
 
 ### Tooling & Tests (`scripts/`, `tests/`)
-- **`scripts/catalog.mjs` + `scripts/catalog/`**: Zero-dependency All-in-One catalog toolkit (`wizard.mjs`, `curation.mjs`, `pipeline.mjs`, `env.mjs`, `http.mjs`, `providers/*`, `presets/bg.json`) supporting `add-artist`, `add-track`, `import`, `search`, `edit`, `remove`, `triage-reports`, `review-unmatched`, `sync-youtube` (`yt-dlp` / YouTube Data API v3), `sync-years`, `normalize`, `calibrate`, `sync-spotify`, `validate`, `backups`/`rollback`, and `doctor` (with auto `.env` loading, backup pruning, live progress/ETA, and `Ctrl+C` cache flush).
+- **`scripts/catalog.mjs` + `scripts/catalog/`**: All-in-One catalog toolkit (`wizard.mjs`, `curation.mjs`, `pipeline.mjs`, `env.mjs`, `http.mjs`, `providers/*`, `presets/bg.json`) supporting `add-artist`, `add-track`, `import`, `search`, `edit`, `remove`, `triage-reports`, `review-unmatched`, `sync-youtube` (`yt-dlp` / YouTube Data API v3), `sync-years`, `normalize`, `calibrate`, `sync-spotify`, `validate`, `backups`/`rollback`, and `doctor` (with auto `.env` loading, backup pruning, live progress/ETA, and `Ctrl+C` cache flush).
 - **`scripts/validate_catalog.mjs`**: Offline catalog invariant validator + online Deezer/iTunes dead-preview sweeper.
 - **`scripts/check.mjs`**: Cross-platform `node --check` runner across all `.js`/`.mjs` files.
 - **`scripts/stats.mjs`**: CLI viewer for local/on-disk anonymous stats (honors `DATA_DIR` / `STATS_PATH`).
-- **`tests/`**: Zero-dependency, catalog-independent `node:test` suites (`fixtures.mjs`, `core.test.mjs`, `catalog.test.mjs`, `i18n.test.mjs`, `server.test.mjs`, `ws.test.mjs`).
+- **`tests/`**: Catalog-independent `node:test` suites (`fixtures.mjs`, `core.test.mjs`, `catalog.test.mjs`, `i18n.test.mjs`, `server.test.mjs`, `ws.test.mjs`).
 
 ---
 

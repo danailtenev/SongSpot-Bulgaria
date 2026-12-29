@@ -2,7 +2,7 @@
  * Shared text, transliteration, phonetic normalization, title filtering,
  * regional anti-homonym validation, and fuzzy matching primitives.
  *
- * Consolidates all legacy text heuristics into one zero-dependency module
+ * Consolidates all legacy text heuristics into one shared module
  * with case-aware Cyrillic -> Latin transliteration (e.g. ЦЕНТЪРА -> TSENTARA).
  */
 

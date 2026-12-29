@@ -1,6 +1,6 @@
 # Songspot AIO Catalog Toolkit
 
-A zero-dependency Node.js (`>= 18`) All-in-One catalog scraper, editor, report triager, enricher, calibrator, and validator for **Songspot BG** — designed so both maintainers and open-source contributors can add single songs or artists, bulk-import lists, edit/remove tracks, triage player reports, rescue unmatched tracks, or fork the game for another music scene.
+A Node.js (`>= 18`) All-in-One catalog scraper, editor, report triager, enricher, calibrator, and validator for **Songspot BG** — designed so both maintainers and open-source contributors can add single songs or artists, bulk-import lists, edit/remove tracks, triage player reports, rescue unmatched tracks, or fork the game for another music scene.
 
 > **Automatic `.env` loading:** If a `.env` file exists in the project root, `scripts/catalog.mjs` loads `YOUTUBE_API_KEY`, `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, and `YT_DLP_BIN` automatically without overriding variables already exported in your shell.
 
@@ -132,7 +132,7 @@ node scripts/catalog.mjs rollback latest
 | :--- | :--- | :--- | :--- |
 | **`auto`** *(default)* | `--yt-provider auto` | `YOUTUBE_API_KEY` and/or `yt-dlp` | Uses Google Cloud API when `YOUTUBE_API_KEY` is set and falls back to `yt-dlp` on quota exhaustion; otherwise uses `yt-dlp`. |
 | **`yt-dlp`** | `--yt-provider yt-dlp` | `yt-dlp` binary in `PATH` (`brew install yt-dlp`, `pacman -S yt-dlp`, etc.) | Free, no daily API quota limits, flat search + automatic single-video hydration. |
-| **`youtube-api`** | `--yt-provider youtube-api` | Google Cloud YouTube Data API v3 key (`.env`, `YOUTUBE_API_KEY`, or `--youtube-api-key`) | Zero external binaries, batched `videos.list` stats + exact `publishedAt` & Topic `"Released on:"`. Saves cache cleanly if quota is hit. |
+| **`youtube-api`** | `--yt-provider youtube-api` | Google Cloud YouTube Data API v3 key (`.env`, `YOUTUBE_API_KEY`, or `--youtube-api-key`) | No external binaries needed, batched `videos.list` stats + exact `publishedAt` & Topic `"Released on:"`. Saves cache cleanly if quota is hit. |
 
 ---
 

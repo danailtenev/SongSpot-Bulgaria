@@ -1,4 +1,4 @@
-// Minimal, zero-dependency RFC 6455 WebSocket server helper for Party Rooms
+// Minimal RFC 6455 WebSocket server helper for Party Rooms
 import crypto from 'node:crypto';
 
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';

@@ -27,5 +27,5 @@ jobs:
       - name: Validate music catalog invariants
         run: npm run validate:catalog -- --strict
 
-      - name: Run zero-dependency test suite
+      - name: Run test suite
         run: npm test

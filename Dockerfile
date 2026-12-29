@@ -2,7 +2,7 @@ FROM node:22-alpine
 
 WORKDIR /app
 
-# Copy application source (zero external npm runtime dependencies)
+# Copy application source
 COPY package.json ./
 COPY src ./src
 COPY public ./public

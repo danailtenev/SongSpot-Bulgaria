@@ -6,12 +6,12 @@ Thanks for your interest in contributing! Whether you want to add Bulgarian hits
 
 ## Local Development Setup
 
-Requires **Node.js ≥ 18** (zero external `npm` runtime dependencies):
+Requires **Node.js ≥ 18**:
 
 ```bash
 npm run dev       # starts server with --watch on http://127.0.0.1:3000
 npm run check     # syntax-check every JS/MJS module
-npm test          # run the zero-dependency node:test suite
+npm test          # run the node:test suite
 npm run validate:catalog -- --strict
 ```
 
@@ -52,7 +52,7 @@ Before opening a PR that modifies `data/songs.json`:
 
 ## Frontend & Backend Code Guidelines
 
-- **Zero external runtime dependencies:** Keep the app pure Node.js standard library (`node:*`, backend under `src/`) + vanilla browser ES Modules (`public/js/`).
+- **Standard library only:** Keep the app on Node.js built-ins (`node:*`, backend under `src/`) + vanilla browser ES Modules (`public/js/`).
 - **Formatting:** Follow `.editorconfig` (2-space indent, UTF-8, LF line endings).
 - **Bump `?v=` cache-busting query strings:** Whenever you modify `public/styles.css`, `public/styles/*.css`, or any file in `public/js/*.js`, bump its `?v=N` version string across `public/index.html` and the importing ES modules.
 - **Icons:** Use uniform monochrome stroke SVGs from `public/js/icons.js` in the DOM (reserve OS emojis for plain-text clipboard share scorecards only).

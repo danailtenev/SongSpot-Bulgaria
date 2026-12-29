@@ -1,5 +1,5 @@
 /**
- * Zero-dependency `.env` parser & loader.
+ * Minimal `.env` parser & loader.
  * Never overwrites variables that are already present in `process.env`.
  */
 import fs from 'node:fs/promises';

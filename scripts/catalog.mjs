@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Songspot AIO Catalog Toolkit (Zero-Dependency Node.js ESM)
+ * Songspot AIO Catalog Toolkit (Node.js ESM)
  *
  * Run with no arguments for an interactive wizard (`npm run catalog`),
  * or pass a subcommand for scriptable CLI usage (`node scripts/catalog.mjs --help`).

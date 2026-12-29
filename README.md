@@ -2,10 +2,9 @@
 
 [![CI](https://github.com/danailtenev/SongSpot-Bulgaria/actions/workflows/ci.yml/badge.svg)](https://github.com/danailtenev/SongSpot-Bulgaria/actions/workflows/ci.yml)
 ![Node.js >= 18](https://img.shields.io/badge/node-%3E%3D18-19df70?style=flat-square&logo=node.js&logoColor=white)
-![Zero Dependencies](https://img.shields.io/badge/dependencies-0-19df70?style=flat-square)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
 
-A **zero-dependency** Bulgarian music guessing game inspired by [Songspot](https://songspot.net/) — **can you name the Bulgarian hit song from just 0.1 seconds of audio?**
+A Bulgarian music guessing game inspired by [Songspot](https://songspot.net/) — **can you name the Bulgarian hit song from just 0.1 seconds of audio?**
 
 Play solo, take on the deterministic Daily 5-Song Challenge with anonymous global benchmarks, filter down to your favorite artists or eras, or spin up a live multiplayer Party Room over WebSockets.
 
@@ -24,7 +23,7 @@ Play solo, take on the deterministic Daily 5-Song Challenge with anonymous globa
   - Search effortlessly in Cyrillic (`"Телефонна любов"`, `"Щурците"`, `"Бяла роза"`), Latin/shlyokavitsa (`"Telefonna lyubov"`, `"6turcite"`, `"bqla roza"`, `"baro puri"`), album titles, or fast typos under time pressure (`"азси"`, `"криксо"`, `"пресалава"`).
 - **Daily 5-Song Challenge + Anonymous Global Benchmarks:**
   - Deterministic daily 5-track gauntlet (`Easy → Impossible`, global and per-genre, `Europe/Sofia` calendar) with streaks, shareable scorecards, and privacy-first global solve rate / percentile benchmarks (zero cookies, zero stored IPs, zero PII).
-- **Live Multiplayer Party Rooms (Zero-Dependency WebSockets):**
+- **Live Multiplayer Party Rooms (Real-Time WebSockets):**
   - Synchronized real-time rooms (up to 16 players) with Classic & Easy→Impossible Gauntlet modes, server-enforced per-stage guess limits (`2` on `0.1s`, `3` on `0.5s–15s`), post-win Bonus Year mini-challenge, host controls (Kick, Transfer Host), Spectator mode, AFK auto-skip, room Series Wins, one-click Quick Rematch, match superlative awards, and automatic session recovery on reload.
 - **Bilingual UI & Script Toggle:**
   - Switch between **English** and **Български** UI, and toggle song/artist/album display between **Кирилица** and **Latin**.
@@ -38,7 +37,7 @@ Play solo, take on the deterministic Daily 5-Song Challenge with anonymous globa
 ## Quick Start
 
 ### Run with Node.js (Recommended)
-Requires **Node.js ≥ 18** — zero `npm install` needed:
+Requires **Node.js ≥ 18**:
 
 ```bash
 git clone https://github.com/danailtenev/SongSpot-Bulgaria.git
@@ -99,7 +98,7 @@ Songspot BG ships with an **All-in-One Catalog Toolkit** documented in [`scripts
 npm run catalog                  # Interactive wizard menu
 npm run validate:catalog         # Offline catalog invariants check
 npm run check                    # Syntax check all JS/MJS modules
-npm test                         # Run zero-dependency node:test suite
+npm test                         # Run the node:test suite
 ```
 
 Want to build **Songspot for another country or genre** (e.g. Greek, Serbian, Japanese, 90s Rock)?
