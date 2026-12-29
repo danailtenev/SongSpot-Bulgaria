@@ -14,9 +14,28 @@ import {
   DEFAULT_CATALOG_PATH,
   listBuiltInPresets,
   loadPreset,
+  resolvePresetFilePath,
   ROOT_DIR
 } from './catalog/config.mjs';
-import { backupCatalog, readCatalog, writeCatalogAtomic } from './catalog/http.mjs';
+import {
+  addSingleTrack,
+  editCatalogTrack,
+  removeCatalogTracks,
+  reviewUnmatchedSession,
+  runDoctor,
+  searchCatalogTracks,
+  triageReportsSession
+} from './catalog/curation.mjs';
+import { loadDotEnv } from './catalog/env.mjs';
+import {
+  backupCatalog,
+  DEFAULT_MAX_BACKUPS,
+  installSigintHandler,
+  listCatalogBackups,
+  readCatalog,
+  restoreCatalogBackup,
+  writeCatalogAtomic
+} from './catalog/http.mjs';
 import {
   calibrateDifficulties,
   enrichYoutubeForTracks,
@@ -25,78 +44,84 @@ import {
   syncReleaseYearsForTracks
 } from './catalog/pipeline.mjs';
 import { syncSpotifyPopularity } from './catalog/providers/spotify.mjs';
-import { createYoutubeClient, isYtDlpAvailable } from './catalog/providers/youtube.mjs';
+import { createYoutubeClient } from './catalog/providers/youtube.mjs';
 import { loadArtistSeedsFile, normalizeArtistSeed } from './catalog/seeds.mjs';
+import { buildInteractiveTrackPicker, runInteractiveWizard } from './catalog/wizard.mjs';
 import { printIssueGroup, runPreviewSweep, validateCatalogOffline } from './validate_catalog.mjs';
 
 function printHelp() {
   console.log(`
-Songspot AIO Catalog Toolkit — Add artists, import lists, enrich metadata & validate catalogs.
+Songspot AIO Catalog Toolkit — Add artists/tracks, curate metadata, triage reports & validate catalogs.
 
 Usage:
-  node scripts/catalog.mjs                         Launch interactive wizard menu
+  node scripts/catalog.mjs                         Launch interactive grouped wizard
   node scripts/catalog.mjs <command> [options]     Run a specific subcommand
 
-Commands:
-  add-artist      Add a single artist end-to-end (resolve -> fetch -> yt -> years -> normalize -> merge -> calibrate -> validate)
-  import <file>   Import a list of artists from JSON, CSV, or TXT end-to-end
-  sync-youtube    Match missing YouTube IDs/views (or --all to refresh) on existing catalog
-  sync-years      Reconcile true original release years & eras (YouTube + Apple Music + Deezer)
-  normalize       Restore Bulgarian Cyrillic titles on Latin-spelled tracks (keeps titleLatin)
-  calibrate       Recalibrate per-genre difficulty tiers (1..5) and era sync
-  sync-spotify    Optional Spotify Web API popularity sync (requires SPOTIFY_CLIENT_ID/SECRET)
-  validate        Run catalog invariant checks (& optional --check-previews dead-link sweep)
-  presets         List available regional presets
+Add Commands:
+  add-artist        Add a single artist end-to-end (resolve -> fetch -> yt -> years -> normalize -> merge)
+  add-track         Add a single track via Deezer/Apple URL or --artist + --title search
+  import <file>     Import a list of artists from JSON, CSV, or TXT end-to-end
 
-Single-Artist Options (add-artist):
-  --name <name>             Artist display name (required), e.g. "Графа"
-  --genre <genre>           Target genre (required), e.g. pop, rap, trap, popfolk, rock, estrada, alt, folk
-  --latin <name>            Latin display name (defaults to auto-transliterated name)
-  --anchors <list>          Comma/semicolon-separated anchor song titles (optional; prevents homonyms)
-  --cap <N>                 Max tracks to keep for this artist (default: preset defaultCap)
-  --min-year <YYYY>         Earliest plausible career debut year
-  --aliases <text>          Extra search aliases (space-separated)
-  --strict-region           Require regional label/script/co-artist validation
-  --allow-instrumental      Allow instrumental tracks (useful for folk/orchestral artists)
-  --deezer-id <ID>          Explicit Deezer artist ID (skips resolution)
-  --itunes-id <ID>          Explicit Apple Music artist ID (skips resolution)
+Curate & Triage Commands:
+  search [query]    Search/filter existing catalog tracks (Cyrillic, Latin, ID, genre, artist, year)
+  edit <id>         Surgically update a track (--title, --artist, --genre, --year, --youtube, --views)
+  remove            Remove track(s) by --id or artist by --artist (add --exclude to update preset)
+  triage-reports    Interactive review of data/reports.jsonl (archives handled entries)
+  review-unmatched  Interactive rescue of quarantined tracks in .cache/catalog/unmatched.json
 
-YouTube Provider Options:
+Maintenance Commands:
+  sync-youtube      Match missing YouTube IDs/views (or --all to refresh) on existing catalog
+  sync-years        Reconcile true original release years & eras (YouTube + Apple Music + Deezer)
+  normalize         Restore Bulgarian Cyrillic titles on Latin-spelled tracks (keeps titleLatin)
+  calibrate         Recalibrate per-genre difficulty tiers (1..5) and era sync
+  sync-spotify      Optional Spotify Web API popularity sync (requires SPOTIFY_CLIENT_ID/SECRET)
+  validate          Run catalog invariant checks (& optional --check-previews dead-link sweep)
+
+Safety & Diagnostic Commands:
+  backups           List timestamped backups in .cache/catalog/backups/
+  rollback [name]   Restore latest (or named) backup safely (backs up current catalog first)
+  doctor            Check Node version, .env, yt-dlp, API keys, preset, catalog health & cache
+  presets           List available regional presets
+
+Key Options:
+  --name <name>             Artist display name (add-artist)
+  --artist <name>           Artist name (add-track, search, edit, remove)
+  --title <title>           Track title (add-track, edit)
+  --url <url>               Deezer or Apple Music track URL (add-track)
+  --youtube <url|id>        Pin YouTube URL or 11-char ID (add-track, edit; auto-hydrates views & date)
+  --views <N>               Override youtubeViews (edit)
+  --year <YYYY>             Override release year (add-track, edit)
+  --genre <genre>           Genre filter or target (pop, rap, trap, popfolk, rock, estrada, alt, folk)
+  --id <trackId>            Track ID or YouTube ID (edit, remove)
+  --exclude                 With remove --artist: also append artist to excludedArtists in active preset
+  --no-fetch                Skip network hydration when pinning a YouTube URL/ID
+  --yes                     Auto-pick top match in non-interactive mode (add-track)
   --yt-provider <mode>      auto (default) | yt-dlp | youtube-api
-  --youtube-api-key <key>   Google Cloud YouTube Data API v3 key (or env YOUTUBE_API_KEY)
-  --yt-dlp-bin <path>       Custom yt-dlp binary path (or env YT_DLP_BIN)
-
-Global & Pipeline Options:
-  --catalog <path>          Path to songs.json (default: data/songs.json; created if missing)
-  --preset <name|path>      Regional preset name or JSON file (default: bg; use "generic" for neutral)
-  --cache-dir <dir>         Cache & backup directory (default: .cache/catalog or SONGSPOT_CACHE_DIR)
+  --youtube-api-key <key>   Google Cloud YouTube Data API v3 key (or .env / env YOUTUBE_API_KEY)
+  --yt-dlp-bin <path>       Custom yt-dlp binary path (or .env / env YT_DLP_BIN)
+  --catalog <path>          Path to songs.json (default: data/songs.json)
+  --preset <name|path>      Regional preset name or JSON file (default: bg; "generic" for neutral)
+  --cache-dir <dir>         Cache & backup directory (default: .cache/catalog)
+  --keep-backups <N>        Max backups to keep per catalog (default: 20)
   --concurrency <N>         Parallel workers (default: 4)
-  --dry-run                 Preview changes without modifying catalog file
+  --dry-run                 Preview changes without writing files
   --refresh                 Ignore cached resolution / YouTube lookup entries
-  --allow-missing-youtube   Merge tracks even without a verified unique YouTube ID
-  --skip-youtube            Skip YouTube enrichment phase
-  --skip-years              Skip release year reconciliation phase
-  --skip-normalize          Skip Cyrillic title normalization phase
-  --skip-calibrate          Skip difficulty calibration phase
-  --skip-validate           Skip post-merge invariant validation
-  --only-phase <phase>      Stop after one phase: resolve | fetch | youtube
-  --offline                 Do not make network calls during sync-years (cache-only)
-  --all                     With sync-youtube: re-fetch all tracks instead of only missing ones
-  --blend-difficulty        With sync-spotify: also re-tier non-fixed genres with 60/40 YT+Spotify blend
   --strict                  With validate: treat warnings as errors
   --check-previews          With validate: run online Deezer/iTunes dead-preview sweep
-  --daily-next <N>          With validate --check-previews: sweep next N Sofia Daily packs
-  --resume                  With validate --check-previews: resume from checkpoint
-  --out <path>              With validate: write JSON report to path
   --help, -h                Show this help
 
 Examples:
   npm run catalog
-  node scripts/catalog.mjs add-artist --name "Графа" --latin "Grafa" --genre pop --anchors "Ако има рай,Невидим" --dry-run
-  node scripts/catalog.mjs import scripts/catalog/examples/artists.example.json --yt-provider yt-dlp
-  YOUTUBE_API_KEY=... node scripts/catalog.mjs import my-artists.csv --yt-provider youtube-api
-  node scripts/catalog.mjs sync-youtube --only-missing --yt-provider auto
-  node scripts/catalog.mjs validate --strict
+  node scripts/catalog.mjs doctor
+  node scripts/catalog.mjs add-track --url "https://www.deezer.com/track/1488711212" --genre rap --dry-run
+  node scripts/catalog.mjs add-track --artist "Графа" --title "Невидим" --genre pop
+  node scripts/catalog.mjs search "бяла роза"
+  node scripts/catalog.mjs edit bg-dz-1488711212 --youtube "https://youtu.be/3ecFR1dc3AA" --year 2021
+  node scripts/catalog.mjs remove --id bg-dz-1488711212 --dry-run
+  node scripts/catalog.mjs triage-reports
+  node scripts/catalog.mjs review-unmatched
+  node scripts/catalog.mjs backups
+  node scripts/catalog.mjs rollback latest
 `.trim());
 }
 
@@ -104,7 +129,10 @@ const VALUE_FLAGS = new Set([
   'name', 'genre', 'latin', 'anchors', 'cap', 'min-year', 'aliases',
   'deezer-id', 'itunes-id', 'yt-provider', 'youtube-api-key', 'yt-dlp-bin',
   'catalog', 'preset', 'cache-dir', 'concurrency', 'only-phase',
-  'daily-next', 'limit', 'delay-ms', 'checkpoint', 'out', 'max-print', 'file'
+  'daily-next', 'limit', 'delay-ms', 'checkpoint', 'out', 'max-print', 'file',
+  'artist', 'title', 'title-latin', 'artist-latin', 'album', 'url',
+  'youtube', 'views', 'year', 'year-from', 'year-to', 'difficulty',
+  'id', 'keep-backups', 'reports', 'processed', 'unmatched'
 ]);
 
 export function parseCliArgs(argv) {
@@ -142,227 +170,340 @@ export function parseCliArgs(argv) {
   };
 }
 
-function buildInteractiveCandidatePicker(rl) {
-  return async function pickCandidate(providerLabel, seed, candidates) {
-    console.log(`\nMultiple/unanchored ${providerLabel} matches for "${seed.display}" (${seed.genre}):`);
-    candidates.forEach((c, idx) => {
-      const sampleStr = (c.samples || []).slice(0, 3).join(', ');
-      console.log(`  ${idx + 1}) [${c.id}] ${c.name}${sampleStr ? ` — e.g. ${sampleStr}` : ''}`);
-    });
-    console.log('  0) Skip / none of these');
-    const ans = (await rl.question(`Pick match [1-${candidates.length}, or 0 to skip] (default 1): `)).trim();
-    if (ans === '0') return null;
-    const idx = ans === '' ? 0 : Number(ans) - 1;
-    if (Number.isInteger(idx) && idx >= 0 && idx < candidates.length) {
-      return candidates[idx];
-    }
-    return candidates[0];
-  };
-}
-
-async function promptYoutubeProvider(rl, defaults) {
-  const hasKey = Boolean(defaults.youtubeApiKey);
-  const hasYtDlp = await isYtDlpAvailable(defaults.ytDlpBin);
-  console.log('\nChoose YouTube scraper backend:');
-  console.log(`  1) Auto (recommended) — ${hasKey ? 'Google Cloud API -> yt-dlp fallback' : (hasYtDlp ? 'yt-dlp' : 'configure below')}`);
-  console.log(`  2) yt-dlp CLI binary ${hasYtDlp ? '(installed)' : '(NOT found in PATH)'}`);
-  console.log(`  3) Google Cloud YouTube Data API v3 ${hasKey ? '(YOUTUBE_API_KEY detected)' : '(will prompt for key)'}`);
-  const choice = (await rl.question('Select [1-3] (default 1): ')).trim();
-
-  if (choice === '2') {
-    return { ytProvider: 'yt-dlp', youtubeApiKey: defaults.youtubeApiKey };
+async function handleAddTrack({
+  catalogPath,
+  cacheDir,
+  preset,
+  url,
+  deezerId,
+  itunesId,
+  artist,
+  title,
+  genre,
+  year,
+  youtube,
+  ytProvider,
+  youtubeApiKey,
+  ytDlpBin,
+  noFetch,
+  skipYoutube,
+  skipYears,
+  skipNormalize,
+  skipCalibrate,
+  skipValidate,
+  allowMissingYoutube,
+  dryRun,
+  maxBackups,
+  yes = false,
+  pickTrack = null
+}) {
+  const existingSongs = await readCatalog(catalogPath, { createIfMissing: true });
+  let localRl = null;
+  let picker = pickTrack;
+  if (!picker && !yes && process.stdin.isTTY) {
+    localRl = readline.createInterface({ input, output });
+    picker = buildInteractiveTrackPicker(localRl);
   }
-  if (choice === '3') {
-    let key = defaults.youtubeApiKey;
-    if (!key) {
-      key = (await rl.question('Enter Google Cloud YouTube Data API v3 key: ')).trim();
-    }
-    return { ytProvider: 'youtube-api', youtubeApiKey: key };
-  }
-  if (!hasKey && !hasYtDlp) {
-    const key = (await rl.question('yt-dlp not found. Enter YOUTUBE_API_KEY (or leave blank to cancel): ')).trim();
-    if (key) return { ytProvider: 'youtube-api', youtubeApiKey: key };
-  }
-  return { ytProvider: 'auto', youtubeApiKey: defaults.youtubeApiKey };
-}
 
-async function runInteractiveWizard(baseOpts) {
-  const rl = readline.createInterface({ input, output });
   try {
-    const preset = await loadPreset(baseOpts.preset);
-    console.log('\n=================================================');
-    console.log('       Songspot AIO Catalog Toolkit');
-    console.log('=================================================');
-    console.log(`Preset:  ${preset.id} (${preset.name})`);
-    console.log(`Catalog: ${path.relative(ROOT_DIR, baseOpts.catalogPath) || baseOpts.catalogPath}`);
-    console.log(`Cache:   ${path.relative(ROOT_DIR, baseOpts.cacheDir) || baseOpts.cacheDir}\n`);
+    const res = await addSingleTrack(existingSongs, {
+      url,
+      deezerId,
+      itunesId,
+      artist,
+      title,
+      genre,
+      year,
+      youtube,
+      preset,
+      cacheDir,
+      ytProvider,
+      youtubeApiKey,
+      ytDlpBin,
+      noFetch,
+      skipYoutube,
+      skipYears,
+      skipNormalize,
+      skipCalibrate,
+      allowMissingYoutube,
+      pickTrack: picker
+    });
 
-    console.log('What would you like to do?');
-    console.log('  1) Add a single artist (end-to-end)');
-    console.log('  2) Import an artist list (JSON / CSV / TXT)');
-    console.log('  3) Sync YouTube IDs & views on existing catalog');
-    console.log('  4) Sync original release years & eras');
-    console.log('  5) Normalize Cyrillic titles (Latin -> Cyrillic)');
-    console.log('  6) Calibrate per-genre difficulty tiers (1..5)');
-    console.log('  7) Sync Spotify popularity (optional, requires Spotify API creds)');
-    console.log('  8) Validate catalog (& optional dead-preview sweep)');
-    console.log('  0) Exit\n');
-
-    const pick = (await rl.question('Select option [0-8]: ')).trim();
-    if (!pick || pick === '0') {
-      console.log('Bye!');
+    if (res.cancelled) {
+      console.log('Cancelled.');
+      return;
+    }
+    if (res.skippedDupes.length > 0) {
+      console.log(`Skipped (${res.skippedDupes[0]._skipReason}): ${res.stagedTrack.artist} — ${res.stagedTrack.title}`);
+      return;
+    }
+    if (res.quarantined.length > 0 && res.added.length === 0) {
+      console.log('Track quarantined to unmatched.json because no unique YouTube match was found. Pass --youtube <url> or --allow-missing-youtube.');
       return;
     }
 
-    const pickCandidate = buildInteractiveCandidatePicker(rl);
+    const addedTrack = res.added[0];
+    if (!skipValidate) {
+      const val = validateCatalogOffline(res.merged);
+      console.log(`  Validation check: ${val.errors.length} error(s), ${val.warnings.length} warning(s).`);
+    }
 
-    if (pick === '1') {
-      const name = (await rl.question('\nArtist display name (e.g. Графа or DARA): ')).trim();
-      if (!name) throw new Error('Artist name is required.');
-      const genre = (await rl.question(`Genre [${preset.genres.join(', ')}]: `)).trim().toLowerCase();
-      const latin = (await rl.question('Latin name (leave blank for auto-transliteration): ')).trim();
-      const anchorsRaw = (await rl.question('Anchor song titles, comma-separated (optional — leave blank for interactive picker): ')).trim();
-      const capRaw = (await rl.question(`Max tracks cap (default ${preset.defaultCap}): `)).trim();
-      const strictRaw = (await rl.question('Enable strict regional homonym filter? [y/N]: ')).trim().toLowerCase();
-      const dryRaw = (await rl.question('Run as dry-run preview first? [Y/n]: ')).trim().toLowerCase();
-      const ytCfg = await promptYoutubeProvider(rl, baseOpts);
-
-      const seed = normalizeArtistSeed(
-        {
-          name,
-          latin: latin || undefined,
-          genre,
-          anchors: anchorsRaw ? anchorsRaw.split(/[,;]/).map((s) => s.trim()).filter(Boolean) : [],
-          cap: capRaw ? Number(capRaw) : undefined,
-          strictRegion: strictRaw === 'y' || strictRaw === 'yes'
-        },
-        { preset }
-      );
-
-      await runAddPipeline([seed], {
-        ...baseOpts,
-        ...ytCfg,
-        preset,
-        dryRun: dryRaw !== 'n' && dryRaw !== 'no',
-        pickCandidate
-      });
+    if (dryRun) {
+      console.log(`\n[DRY RUN] Would add: [${addedTrack.genre} D${addedTrack.difficulty} ${addedTrack.year}] ${addedTrack.artist} — ${addedTrack.title} (${addedTrack.id}, yt=${addedTrack.youtubeId || 'NONE'}, views=${(addedTrack.youtubeViews || 0).toLocaleString('en-US')})`);
       return;
     }
 
-    if (pick === '2') {
-      console.log('\nSupported formats: .json, .csv, .txt (see scripts/catalog/examples/)');
-      const filePath = (await rl.question('Path to artist list file: ')).trim();
-      if (!filePath) throw new Error('File path is required.');
-      const defaultGenre = (await rl.question(`Default genre if omitted in file [${preset.genres.join(', ')}] (optional): `)).trim().toLowerCase() || null;
-      const dryRaw = (await rl.question('Run as dry-run preview first? [Y/n]: ')).trim().toLowerCase();
-      const ytCfg = await promptYoutubeProvider(rl, baseOpts);
-
-      const seeds = await loadArtistSeedsFile(filePath, { defaultGenre, preset });
-      console.log(`\nLoaded ${seeds.length} artist seed(s) from ${filePath}.`);
-      await runAddPipeline(seeds, {
-        ...baseOpts,
-        ...ytCfg,
-        preset,
-        dryRun: dryRaw !== 'n' && dryRaw !== 'no',
-        pickCandidate
-      });
-      return;
-    }
-
-    if (pick === '3') {
-      const scope = (await rl.question('\nSync only tracks missing YouTube ID/views [1] or refresh ALL [2] (default 1): ')).trim();
-      const genre = (await rl.question(`Restrict to one genre [${preset.genres.join(', ')}] (leave blank for all): `)).trim().toLowerCase() || null;
-      const dryRaw = (await rl.question('Run as dry-run preview? [y/N]: ')).trim().toLowerCase();
-      const ytCfg = await promptYoutubeProvider(rl, baseOpts);
-
-      await handleSyncYoutube({
-        ...baseOpts,
-        ...ytCfg,
-        preset,
-        all: scope === '2',
-        genre,
-        dryRun: dryRaw === 'y' || dryRaw === 'yes'
-      });
-      return;
-    }
-
-    if (pick === '4') {
-      const genre = (await rl.question(`\nRestrict to one genre [${preset.genres.join(', ')}] (leave blank for all): `)).trim().toLowerCase() || null;
-      const offlineRaw = (await rl.question('Offline cache-only mode? [y/N]: ')).trim().toLowerCase();
-      const dryRaw = (await rl.question('Run as dry-run preview? [y/N]: ')).trim().toLowerCase();
-      await handleSyncYears({
-        ...baseOpts,
-        preset,
-        genre,
-        offline: offlineRaw === 'y' || offlineRaw === 'yes',
-        dryRun: dryRaw === 'y' || dryRaw === 'yes'
-      });
-      return;
-    }
-
-    if (pick === '5') {
-      const genre = (await rl.question(`\nRestrict to one genre [${preset.genres.join(', ')}] (leave blank for all): `)).trim().toLowerCase() || null;
-      const dryRaw = (await rl.question('Run as dry-run preview? [Y/n]: ')).trim().toLowerCase();
-      await handleNormalize({
-        ...baseOpts,
-        preset,
-        genre,
-        dryRun: dryRaw !== 'n' && dryRaw !== 'no'
-      });
-      return;
-    }
-
-    if (pick === '6') {
-      const genre = (await rl.question(`\nRestrict to one genre [${preset.genres.join(', ')}] (leave blank for all): `)).trim().toLowerCase() || null;
-      const dryRaw = (await rl.question('Run as dry-run preview? [y/N]: ')).trim().toLowerCase();
-      await handleCalibrate({
-        ...baseOpts,
-        preset,
-        genre,
-        dryRun: dryRaw === 'y' || dryRaw === 'yes'
-      });
-      return;
-    }
-
-    if (pick === '7') {
-      const genre = (await rl.question(`\nRestrict to one genre [${preset.genres.join(', ')}] (leave blank for all): `)).trim().toLowerCase() || null;
-      const blendRaw = (await rl.question('Also blend Spotify popularity into non-fixed genre difficulties? [y/N]: ')).trim().toLowerCase();
-      const dryRaw = (await rl.question('Run as dry-run preview? [y/N]: ')).trim().toLowerCase();
-      await handleSyncSpotify({
-        ...baseOpts,
-        preset,
-        genre,
-        blendDifficulty: blendRaw === 'y' || blendRaw === 'yes',
-        dryRun: dryRaw === 'y' || dryRaw === 'yes'
-      });
-      return;
-    }
-
-    if (pick === '8') {
-      const sweepRaw = (await rl.question('\nAlso run online Deezer/iTunes dead-preview sweep? [y/N]: ')).trim().toLowerCase();
-      const strictRaw = (await rl.question('Strict mode (treat warnings as errors)? [y/N]: ')).trim().toLowerCase();
-      let dailyNext = 0;
-      if (sweepRaw === 'y' || sweepRaw === 'yes') {
-        const dRaw = (await rl.question('Sweep only upcoming N Daily days (0 = entire catalog, e.g. 14): ')).trim();
-        dailyNext = Number(dRaw) || 0;
-      }
-      await handleValidate({
-        ...baseOpts,
-        preset,
-        strict: strictRaw === 'y' || strictRaw === 'yes',
-        checkPreviews: sweepRaw === 'y' || sweepRaw === 'yes',
-        dailyNext
-      });
-      return;
-    }
-
-    console.log(`Unknown option "${pick}".`);
+    const backupPath = await backupCatalog(catalogPath, cacheDir, { maxBackups });
+    if (backupPath) console.log(`  Backup saved -> ${backupPath}`);
+    await writeCatalogAtomic(catalogPath, res.merged);
+    console.log(`\n✅ Added [${addedTrack.genre} D${addedTrack.difficulty} ${addedTrack.year}] ${addedTrack.artist} — ${addedTrack.title} (${addedTrack.id}) -> ${catalogPath} (total: ${res.merged.length})`);
   } finally {
-    rl.close();
+    localRl?.close();
   }
 }
 
-async function handleSyncYoutube({ catalogPath, cacheDir, preset, ytProvider, youtubeApiKey, ytDlpBin, concurrency, all, genre, refresh, dryRun, skipCalibrate }) {
+async function handleSearch({ catalogPath, query, genre, artist, yearFrom, yearTo, difficulty, limit }) {
+  const songs = await readCatalog(catalogPath);
+  const { totalMatches, tracks } = searchCatalogTracks(songs, {
+    query, genre, artist, yearFrom, yearTo, difficulty, limit: limit || 25
+  });
+  console.log(`\nFound ${totalMatches} matching track(s)${totalMatches > tracks.length ? ` (showing top ${tracks.length})` : ''}:`);
+  for (const s of tracks) {
+    const views = (Number(s.youtubeViews) || 0).toLocaleString('en-US');
+    console.log(`  ${s.id.padEnd(20)} [${s.genre.padEnd(7)} D${s.difficulty} ${s.year}] ${s.artist} — ${s.title}  (yt:${s.youtubeId || 'NONE'} · ${views} views)`);
+  }
+}
+
+async function handleEdit({
+  catalogPath,
+  cacheDir,
+  preset,
+  id,
+  patch,
+  ytProvider,
+  youtubeApiKey,
+  ytDlpBin,
+  noFetch,
+  skipCalibrate,
+  dryRun,
+  maxBackups
+}) {
+  const songs = await readCatalog(catalogPath);
+  const { track, changes } = await editCatalogTrack(songs, id, patch, {
+    preset,
+    ytProvider,
+    youtubeApiKey,
+    ytDlpBin,
+    noFetch,
+    skipCalibrate
+  });
+
+  if (changes.length === 0) {
+    console.log(`No changes detected for ${track.id} (${track.artist} — ${track.title}).`);
+    return;
+  }
+
+  console.log(`\nTrack ${track.id} (${track.artist} — ${track.title}):`);
+  for (const ch of changes) console.log(`  • ${ch}`);
+  console.log(`  Difficulty now: D${track.difficulty} (${track.genre} · ${track.year} / ${track.era})`);
+
+  if (dryRun) {
+    console.log('\n[DRY RUN] No changes written.');
+    return;
+  }
+
+  const backupPath = await backupCatalog(catalogPath, cacheDir, { maxBackups });
+  if (backupPath) console.log(`  Backup saved -> ${backupPath}`);
+  await writeCatalogAtomic(catalogPath, songs);
+  console.log(`✅ Saved edit to ${catalogPath}`);
+}
+
+async function handleRemove({
+  catalogPath,
+  cacheDir,
+  preset,
+  presetSpec,
+  id,
+  artist,
+  excludeArtist,
+  skipCalibrate,
+  dryRun,
+  maxBackups
+}) {
+  const songs = await readCatalog(catalogPath);
+  const presetPath = excludeArtist ? resolvePresetFilePath(presetSpec) : null;
+  const { kept, removed, excludedAdded } = await removeCatalogTracks(songs, {
+    id,
+    artist,
+    preset,
+    presetPath,
+    excludeArtist,
+    dryRun,
+    skipCalibrate
+  });
+
+  if (removed.length === 0 && excludedAdded.length === 0) {
+    console.log('No matching tracks found to remove.');
+    return;
+  }
+
+  console.log(`\nMatched ${removed.length} track(s) for removal:`);
+  for (const s of removed.slice(0, 25)) {
+    console.log(`  - ${s.id} [${s.genre} D${s.difficulty} ${s.year}] ${s.artist} — ${s.title}`);
+  }
+  if (removed.length > 25) console.log(`  ... and ${removed.length - 25} more`);
+  if (excludedAdded.length > 0) {
+    console.log(`  Preset excludedArtists additions: ${excludedAdded.join(', ')}`);
+  }
+
+  if (dryRun) {
+    console.log(`\n[DRY RUN] Would remove ${removed.length} track(s) (new total: ${kept.length}). No changes written.`);
+    return;
+  }
+
+  if (removed.length > 0) {
+    const backupPath = await backupCatalog(catalogPath, cacheDir, { maxBackups });
+    if (backupPath) console.log(`  Backup saved -> ${backupPath}`);
+    await writeCatalogAtomic(catalogPath, kept);
+    console.log(`✅ Removed ${removed.length} track(s) -> ${catalogPath} (new total: ${kept.length})`);
+  }
+}
+
+async function handleTriageReports({
+  catalogPath,
+  reportsPath,
+  processedPath,
+  cacheDir,
+  preset,
+  ytProvider,
+  youtubeApiKey,
+  ytDlpBin,
+  noFetch,
+  dryRun,
+  maxBackups,
+  ask = null
+}) {
+  let localRl = null;
+  let askFn = ask;
+  if (!askFn) {
+    localRl = readline.createInterface({ input, output });
+    askFn = (q) => localRl.question(q);
+  }
+  try {
+    await triageReportsSession({
+      catalogPath,
+      reportsPath: reportsPath || path.join(ROOT_DIR, 'data', 'reports.jsonl'),
+      processedPath,
+      cacheDir,
+      preset,
+      ytProvider,
+      youtubeApiKey,
+      ytDlpBin,
+      noFetch,
+      dryRun,
+      maxBackups,
+      ask: askFn
+    });
+  } finally {
+    localRl?.close();
+  }
+}
+
+async function handleReviewUnmatched({
+  catalogPath,
+  unmatchedPath,
+  cacheDir,
+  preset,
+  ytProvider,
+  youtubeApiKey,
+  ytDlpBin,
+  noFetch,
+  dryRun,
+  maxBackups,
+  ask = null
+}) {
+  let localRl = null;
+  let askFn = ask;
+  if (!askFn) {
+    localRl = readline.createInterface({ input, output });
+    askFn = (q) => localRl.question(q);
+  }
+  try {
+    await reviewUnmatchedSession({
+      catalogPath,
+      unmatchedPath,
+      cacheDir,
+      preset,
+      ytProvider,
+      youtubeApiKey,
+      ytDlpBin,
+      noFetch,
+      dryRun,
+      maxBackups,
+      ask: askFn
+    });
+  } finally {
+    localRl?.close();
+  }
+}
+
+async function handleBackups({ catalogPath, cacheDir }) {
+  const backups = await listCatalogBackups(catalogPath, cacheDir, { includeTrackCount: true });
+  if (backups.length === 0) {
+    console.log(`No backups found in ${path.join(cacheDir, 'backups')}.`);
+    return;
+  }
+  console.log(`\nCatalog backups (${backups.length}, newest first):`);
+  backups.forEach((b, idx) => {
+    const kb = (b.sizeBytes / 1024).toFixed(0).padStart(5);
+    const cnt = b.trackCount !== null ? `${b.trackCount} tracks` : '? tracks';
+    console.log(`  ${String(idx + 1).padStart(2)}) ${b.name}  (${cnt} · ${kb} KB)`);
+  });
+}
+
+async function handleRollback({ catalogPath, cacheDir, target, dryRun, maxBackups }) {
+  if (dryRun) {
+    const backups = await listCatalogBackups(catalogPath, cacheDir, { includeTrackCount: true });
+    const chosen = (!target || target === 'latest') ? backups[0] : backups.find((b) => b.name === target);
+    if (!chosen) throw new Error(`Backup not found: ${target || 'latest'}`);
+    console.log(`[DRY RUN] Would restore ${chosen.name} (${chosen.trackCount ?? '?'} tracks) -> ${catalogPath}`);
+    return;
+  }
+  const res = await restoreCatalogBackup(catalogPath, target || 'latest', cacheDir, { maxBackups });
+  if (res.safetyBackupPath) console.log(`  Safety backup of previous catalog -> ${res.safetyBackupPath}`);
+  console.log(`✅ Restored ${res.trackCount} track(s) from ${path.basename(res.restoredFrom)} -> ${catalogPath}`);
+}
+
+async function handleDoctor({ catalogPath, cacheDir, preset: presetSpec, ytDlpBin, youtubeApiKey }) {
+  const info = await runDoctor({
+    rootDir: ROOT_DIR,
+    catalogPath,
+    cacheDir,
+    presetSpec,
+    ytDlpBin,
+    youtubeApiKey
+  });
+
+  const mark = (ok) => (ok ? '✅' : '❌');
+  const warnMark = (ok) => (ok ? '✅' : '⚠️ ');
+  const mb = (info.cacheBytes / (1024 * 1024)).toFixed(2);
+
+  console.log('\nSongspot AIO Catalog Toolkit — Doctor');
+  console.log('-------------------------------------');
+  console.log(`  ${mark(info.nodeOk)} Node.js:            v${info.nodeVersion} (requires >= 18)`);
+  console.log(`  ${info.envExists ? '✅' : 'ℹ️ '} .env file:          ${info.envExists ? 'detected & auto-loaded' : 'not present (using shell env)'}`);
+  console.log(`  ${warnMark(info.ytDlpOk)} yt-dlp binary:      ${info.ytDlpOk ? 'installed & runnable' : 'not found in PATH'}`);
+  console.log(`  ${warnMark(info.hasYtApi)} YouTube Data API:   ${info.hasYtApi ? 'YOUTUBE_API_KEY configured' : 'not set (optional if yt-dlp is installed)'}`);
+  console.log(`  ${info.hasSpotify ? '✅' : 'ℹ️ '} Spotify Web API:    ${info.hasSpotify ? 'configured' : 'not set (optional)'}`);
+  console.log(`  ${mark(info.preset.ok)} Active preset:      ${info.preset.ok ? `${info.preset.id} (${info.preset.genres} genres, ${info.preset.excludedArtists} excluded)` : info.preset.error}`);
+  console.log(`  ${mark(info.catalog.ok)} Catalog invariants: ${info.catalog.exists ? `${info.catalog.tracks} tracks · ${info.catalog.errors} error(s) · ${info.catalog.warnings} warning(s)` : info.catalog.error}`);
+  console.log(`  ℹ️  Backups / Cache:    ${info.backupsCount} backup(s) · ${info.cacheFiles} cache file(s) (${mb} MB)`);
+  console.log(`  ℹ️  Queues:             ${info.pendingReports} pending report(s) · ${info.unmatchedCount} quarantined unmatched track(s)`);
+  console.log(`\nOverall status: ${info.ok ? '✅ Ready' : '⚠️  Needs attention'}`);
+  if (!info.ok) process.exitCode = 1;
+}
+
+async function handleSyncYoutube({ catalogPath, cacheDir, preset, ytProvider, youtubeApiKey, ytDlpBin, concurrency, all, genre, refresh, dryRun, skipCalibrate, maxBackups }) {
   const songs = await readCatalog(catalogPath);
   const targets = songs.filter((s) => {
     if (genre && s.genre !== genre) return false;
@@ -401,7 +542,6 @@ async function handleSyncYoutube({ catalogPath, cacheDir, preset, ytProvider, yo
     calibrateDifficulties(songs, { preset, genres: touched });
   }
 
-  // Strip internal transient fields
   for (const s of songs) {
     for (const k of Object.keys(s)) {
       if (k.startsWith('_')) delete s[k];
@@ -413,13 +553,13 @@ async function handleSyncYoutube({ catalogPath, cacheDir, preset, ytProvider, yo
     return;
   }
 
-  const backupPath = await backupCatalog(catalogPath, cacheDir);
+  const backupPath = await backupCatalog(catalogPath, cacheDir, { maxBackups });
   if (backupPath) console.log(`Backup saved -> ${backupPath}`);
   await writeCatalogAtomic(catalogPath, songs);
   console.log(`✅ YouTube sync saved (${res.matched}/${res.total} matched) -> ${catalogPath}`);
 }
 
-async function handleSyncYears({ catalogPath, cacheDir, preset, genre, offline, dryRun }) {
+async function handleSyncYears({ catalogPath, cacheDir, preset, genre, offline, dryRun, maxBackups }) {
   const songs = await readCatalog(catalogPath);
   const targets = genre ? songs.filter((s) => s.genre === genre) : songs;
   const { updated } = await syncReleaseYearsForTracks(targets, { cacheDir, preset, offline });
@@ -429,7 +569,7 @@ async function handleSyncYears({ catalogPath, cacheDir, preset, genre, offline, 
     return;
   }
   if (updated > 0) {
-    const backupPath = await backupCatalog(catalogPath, cacheDir);
+    const backupPath = await backupCatalog(catalogPath, cacheDir, { maxBackups });
     if (backupPath) console.log(`Backup saved -> ${backupPath}`);
     await writeCatalogAtomic(catalogPath, songs);
     console.log(`✅ Updated ${updated} release year(s) -> ${catalogPath}`);
@@ -438,7 +578,7 @@ async function handleSyncYears({ catalogPath, cacheDir, preset, genre, offline, 
   }
 }
 
-async function handleNormalize({ catalogPath, cacheDir, preset, genre, dryRun }) {
+async function handleNormalize({ catalogPath, cacheDir, preset, genre, dryRun, maxBackups }) {
   const songs = await readCatalog(catalogPath);
   const targets = genre ? songs.filter((s) => s.genre === genre) : songs;
   const { converted, changes } = await normalizeCyrillicForTracks(targets, { cacheDir, preset });
@@ -453,14 +593,14 @@ async function handleNormalize({ catalogPath, cacheDir, preset, genre, dryRun })
     return;
   }
   if (converted > 0) {
-    const backupPath = await backupCatalog(catalogPath, cacheDir);
+    const backupPath = await backupCatalog(catalogPath, cacheDir, { maxBackups });
     if (backupPath) console.log(`Backup saved -> ${backupPath}`);
     await writeCatalogAtomic(catalogPath, songs);
     console.log(`✅ Applied ${converted} Cyrillic title conversion(s) -> ${catalogPath}`);
   }
 }
 
-async function handleCalibrate({ catalogPath, cacheDir, preset, genre, dryRun }) {
+async function handleCalibrate({ catalogPath, cacheDir, preset, genre, dryRun, maxBackups }) {
   const songs = await readCatalog(catalogPath);
   const { clearedDupes, summary } = calibrateDifficulties(songs, {
     preset,
@@ -479,13 +619,13 @@ async function handleCalibrate({ catalogPath, cacheDir, preset, genre, dryRun })
     console.log('\n[DRY RUN] No changes written.');
     return;
   }
-  const backupPath = await backupCatalog(catalogPath, cacheDir);
+  const backupPath = await backupCatalog(catalogPath, cacheDir, { maxBackups });
   if (backupPath) console.log(`Backup saved -> ${backupPath}`);
   await writeCatalogAtomic(catalogPath, songs);
   console.log(`✅ Calibrated catalog saved -> ${catalogPath}`);
 }
 
-async function handleSyncSpotify({ catalogPath, cacheDir, preset, genre, blendDifficulty, dryRun }) {
+async function handleSyncSpotify({ catalogPath, cacheDir, preset, genre, blendDifficulty, dryRun, maxBackups }) {
   const songs = await readCatalog(catalogPath);
   const { matched, total } = await syncSpotifyPopularity(songs, {
     preset,
@@ -497,7 +637,7 @@ async function handleSyncSpotify({ catalogPath, cacheDir, preset, genre, blendDi
     console.log(`[DRY RUN] Matched ${matched}/${total} tracks on Spotify. No changes written.`);
     return;
   }
-  const backupPath = await backupCatalog(catalogPath, cacheDir);
+  const backupPath = await backupCatalog(catalogPath, cacheDir, { maxBackups });
   if (backupPath) console.log(`Backup saved -> ${backupPath}`);
   await writeCatalogAtomic(catalogPath, songs);
   console.log(`✅ Spotify sync saved (${matched}/${total} matched) -> ${catalogPath}`);
@@ -552,6 +692,9 @@ async function handleValidate({ catalogPath, cacheDir, strict, checkPreviews, da
 }
 
 async function main() {
+  // Auto-load .env without overriding already-set shell environment variables
+  await loadDotEnv(ROOT_DIR);
+
   const { command, args, flags } = parseCliArgs(process.argv.slice(2));
   if (flags.help || command === 'help') {
     printHelp();
@@ -562,12 +705,15 @@ async function main() {
     catalogPath: flags.catalog ? path.resolve(flags.catalog) : DEFAULT_CATALOG_PATH,
     cacheDir: flags['cache-dir'] ? path.resolve(flags['cache-dir']) : DEFAULT_CACHE_DIR,
     preset: flags.preset || 'bg',
+    presetSpec: flags.preset || 'bg',
     ytProvider: flags['yt-provider'] || 'auto',
     youtubeApiKey: flags['youtube-api-key'] || process.env.YOUTUBE_API_KEY || '',
     ytDlpBin: flags['yt-dlp-bin'] || process.env.YT_DLP_BIN || 'yt-dlp',
     concurrency: Math.max(1, Math.min(12, Number(flags.concurrency) || 4)),
+    maxBackups: Math.max(1, Number(flags['keep-backups']) || DEFAULT_MAX_BACKUPS),
     dryRun: Boolean(flags['dry-run']),
     refresh: Boolean(flags.refresh),
+    noFetch: Boolean(flags['no-fetch']),
     allowMissingYoutube: Boolean(flags['allow-missing-youtube']),
     skipYoutube: Boolean(flags['skip-youtube']),
     skipYears: Boolean(flags['skip-years']),
@@ -577,9 +723,54 @@ async function main() {
     onlyPhase: typeof flags['only-phase'] === 'string' ? flags['only-phase'] : null
   };
 
-  // No subcommand -> launch interactive menu wizard
+  const wizardHandlers = {
+    handleAddTrack,
+    handleSearch,
+    handleEdit,
+    handleRemove,
+    handleTriageReports,
+    handleReviewUnmatched,
+    handleSyncYoutube,
+    handleSyncYears,
+    handleNormalize,
+    handleCalibrate,
+    handleSyncSpotify,
+    handleValidate,
+    handleRollback,
+    handleDoctor
+  };
+
   if (!command) {
-    await runInteractiveWizard(baseOpts);
+    await runInteractiveWizard(baseOpts, wizardHandlers);
+    return;
+  }
+
+  if (command === 'doctor') {
+    await handleDoctor(baseOpts);
+    return;
+  }
+
+  if (command === 'backups') {
+    await handleBackups(baseOpts);
+    return;
+  }
+
+  if (command === 'rollback') {
+    await handleRollback({ ...baseOpts, target: args[0] || flags.file || 'latest' });
+    return;
+  }
+
+  if (command === 'search') {
+    await handleSearch({
+      ...baseOpts,
+      query: args.join(' ').trim(),
+      genre: typeof flags.genre === 'string' ? flags.genre.toLowerCase() : null,
+      artist: typeof flags.artist === 'string' ? flags.artist : '',
+      yearFrom: flags['year-from'] ?? null,
+      yearTo: flags['year-to'] ?? null,
+      difficulty: flags.difficulty ?? null,
+      limit: flags.limit ? Number(flags.limit) : 25
+    });
     return;
   }
 
@@ -597,116 +788,190 @@ async function main() {
   }
 
   const preset = await loadPreset(baseOpts.preset);
+  const uninstallSigint = installSigintHandler();
 
-  if (command === 'add-artist') {
-    const name = flags.name || args[0];
-    if (!name) {
-      throw new Error('Missing artist name. Usage: node scripts/catalog.mjs add-artist --name "Графа" --genre pop');
+  try {
+    if (command === 'add-artist') {
+      const name = flags.name || args[0];
+      if (!name) {
+        throw new Error('Missing artist name. Usage: node scripts/catalog.mjs add-artist --name "Графа" --genre pop');
+      }
+      const anchors = typeof flags.anchors === 'string'
+        ? flags.anchors.split(/[,;]/).map((s) => s.trim()).filter(Boolean)
+        : [];
+      const seed = normalizeArtistSeed(
+        {
+          name,
+          latin: flags.latin,
+          genre: flags.genre,
+          anchors,
+          cap: flags.cap,
+          minYear: flags['min-year'],
+          aliases: flags.aliases,
+          strictRegion: Boolean(flags['strict-region']),
+          allowInstrumental: Boolean(flags['allow-instrumental']),
+          deezerId: flags['deezer-id'],
+          itunesId: flags['itunes-id']
+        },
+        { preset }
+      );
+      await runAddPipeline([seed], { ...baseOpts, preset });
+      return;
     }
-    const anchors = typeof flags.anchors === 'string'
-      ? flags.anchors.split(/[,;]/).map((s) => s.trim()).filter(Boolean)
-      : [];
-    const seed = normalizeArtistSeed(
-      {
-        name,
-        latin: flags.latin,
+
+    if (command === 'add-track') {
+      await handleAddTrack({
+        ...baseOpts,
+        preset,
+        url: flags.url || (args[0] && /^https?:\/\//i.test(args[0]) ? args[0] : ''),
+        deezerId: flags['deezer-id'] || null,
+        itunesId: flags['itunes-id'] || null,
+        artist: flags.artist || flags.name || '',
+        title: flags.title || '',
         genre: flags.genre,
-        anchors,
-        cap: flags.cap,
-        minYear: flags['min-year'],
-        aliases: flags.aliases,
-        strictRegion: Boolean(flags['strict-region']),
-        allowInstrumental: Boolean(flags['allow-instrumental']),
-        deezerId: flags['deezer-id'],
-        itunesId: flags['itunes-id']
-      },
-      { preset }
-    );
-    await runAddPipeline([seed], { ...baseOpts, preset });
-    return;
-  }
-
-  if (command === 'import') {
-    const filePath = args[0] || flags.file;
-    if (!filePath) {
-      throw new Error('Missing seed file path. Usage: node scripts/catalog.mjs import artists.json [--genre pop]');
+        year: flags.year ?? null,
+        youtube: flags.youtube || null,
+        yes: Boolean(flags.yes)
+      });
+      return;
     }
-    const seeds = await loadArtistSeedsFile(filePath, {
-      defaultGenre: flags.genre || null,
-      preset
-    });
-    console.log(`Loaded ${seeds.length} artist seed(s) from ${filePath}.`);
-    await runAddPipeline(seeds, { ...baseOpts, preset });
-    return;
-  }
 
-  if (command === 'sync-youtube') {
-    await handleSyncYoutube({
-      ...baseOpts,
-      preset,
-      all: Boolean(flags.all),
-      genre: typeof flags.genre === 'string' ? flags.genre.toLowerCase() : null
-    });
-    return;
-  }
+    if (command === 'import') {
+      const filePath = args[0] || flags.file;
+      if (!filePath) {
+        throw new Error('Missing seed file path. Usage: node scripts/catalog.mjs import artists.json [--genre pop]');
+      }
+      const seeds = await loadArtistSeedsFile(filePath, {
+        defaultGenre: flags.genre || null,
+        preset
+      });
+      console.log(`Loaded ${seeds.length} artist seed(s) from ${filePath}.`);
+      await runAddPipeline(seeds, { ...baseOpts, preset });
+      return;
+    }
 
-  if (command === 'sync-years') {
-    await handleSyncYears({
-      ...baseOpts,
-      preset,
-      genre: typeof flags.genre === 'string' ? flags.genre.toLowerCase() : null,
-      offline: Boolean(flags.offline)
-    });
-    return;
-  }
+    if (command === 'edit') {
+      const id = flags.id || args[0];
+      if (!id) {
+        throw new Error('Missing track ID. Usage: node scripts/catalog.mjs edit <trackId> [--title ...] [--year ...] [--youtube ...]');
+      }
+      const patch = {};
+      if (flags.title !== undefined) patch.title = flags.title;
+      if (flags['title-latin'] !== undefined) patch.titleLatin = flags['title-latin'];
+      if (flags.artist !== undefined) patch.artist = flags.artist;
+      if (flags['artist-latin'] !== undefined) patch.artistLatin = flags['artist-latin'];
+      if (flags.album !== undefined) patch.album = flags.album;
+      if (flags.genre !== undefined) patch.genre = flags.genre;
+      if (flags.year !== undefined) patch.year = flags.year;
+      if (flags.youtube !== undefined) patch.youtube = flags.youtube;
+      if (flags.views !== undefined) patch.youtubeViews = flags.views;
+      await handleEdit({ ...baseOpts, preset, id, patch });
+      return;
+    }
 
-  if (command === 'normalize') {
-    await handleNormalize({
-      ...baseOpts,
-      preset,
-      genre: typeof flags.genre === 'string' ? flags.genre.toLowerCase() : null
-    });
-    return;
-  }
+    if (command === 'remove') {
+      const rawId = flags.id || args[0] || null;
+      await handleRemove({
+        ...baseOpts,
+        preset,
+        id: rawId ? String(rawId).split(',').map((x) => x.trim()).filter(Boolean) : null,
+        artist: typeof flags.artist === 'string' ? flags.artist : null,
+        excludeArtist: Boolean(flags.exclude)
+      });
+      return;
+    }
 
-  if (command === 'calibrate') {
-    await handleCalibrate({
-      ...baseOpts,
-      preset,
-      genre: typeof flags.genre === 'string' ? flags.genre.toLowerCase() : null
-    });
-    return;
-  }
+    if (command === 'triage-reports') {
+      uninstallSigint(); // triageReportsSession installs its own commit-aware SIGINT handler
+      await handleTriageReports({
+        ...baseOpts,
+        preset,
+        reportsPath: flags.reports || flags.file || args[0] ? path.resolve(flags.reports || flags.file || args[0]) : undefined,
+        processedPath: flags.processed ? path.resolve(flags.processed) : null
+      });
+      return;
+    }
 
-  if (command === 'sync-spotify') {
-    await handleSyncSpotify({
-      ...baseOpts,
-      preset,
-      genre: typeof flags.genre === 'string' ? flags.genre.toLowerCase() : null,
-      blendDifficulty: Boolean(flags['blend-difficulty'])
-    });
-    return;
-  }
+    if (command === 'review-unmatched') {
+      uninstallSigint(); // reviewUnmatchedSession installs its own commit-aware SIGINT handler
+      await handleReviewUnmatched({
+        ...baseOpts,
+        preset,
+        unmatchedPath: flags.unmatched || flags.file || args[0] ? path.resolve(flags.unmatched || flags.file || args[0]) : null
+      });
+      return;
+    }
 
-  if (command === 'validate') {
-    await handleValidate({
-      ...baseOpts,
-      preset,
-      strict: Boolean(flags.strict),
-      checkPreviews: Boolean(flags['check-previews']),
-      dailyNext: flags['daily-next'],
-      genre: typeof flags.genre === 'string' ? flags.genre.toLowerCase() : null,
-      limit: flags.limit,
-      delayMs: flags['delay-ms'],
-      resume: Boolean(flags.resume),
-      checkpoint: flags.checkpoint,
-      outPath: flags.out,
-      maxPrint: flags['max-print'] ? Number(flags['max-print']) : 20
-    });
-    return;
-  }
+    if (command === 'sync-youtube') {
+      await handleSyncYoutube({
+        ...baseOpts,
+        preset,
+        all: Boolean(flags.all),
+        genre: typeof flags.genre === 'string' ? flags.genre.toLowerCase() : null
+      });
+      return;
+    }
 
-  throw new Error(`Unknown command "${command}". Run \`node scripts/catalog.mjs --help\` to see available commands.`);
+    if (command === 'sync-years') {
+      await handleSyncYears({
+        ...baseOpts,
+        preset,
+        genre: typeof flags.genre === 'string' ? flags.genre.toLowerCase() : null,
+        offline: Boolean(flags.offline)
+      });
+      return;
+    }
+
+    if (command === 'normalize') {
+      await handleNormalize({
+        ...baseOpts,
+        preset,
+        genre: typeof flags.genre === 'string' ? flags.genre.toLowerCase() : null
+      });
+      return;
+    }
+
+    if (command === 'calibrate') {
+      await handleCalibrate({
+        ...baseOpts,
+        preset,
+        genre: typeof flags.genre === 'string' ? flags.genre.toLowerCase() : null
+      });
+      return;
+    }
+
+    if (command === 'sync-spotify') {
+      await handleSyncSpotify({
+        ...baseOpts,
+        preset,
+        genre: typeof flags.genre === 'string' ? flags.genre.toLowerCase() : null,
+        blendDifficulty: Boolean(flags['blend-difficulty'])
+      });
+      return;
+    }
+
+    if (command === 'validate') {
+      await handleValidate({
+        ...baseOpts,
+        preset,
+        strict: Boolean(flags.strict),
+        checkPreviews: Boolean(flags['check-previews']),
+        dailyNext: flags['daily-next'],
+        genre: typeof flags.genre === 'string' ? flags.genre.toLowerCase() : null,
+        limit: flags.limit,
+        delayMs: flags['delay-ms'],
+        resume: Boolean(flags.resume),
+        checkpoint: flags.checkpoint,
+        outPath: flags.out,
+        maxPrint: flags['max-print'] ? Number(flags['max-print']) : 20
+      });
+      return;
+    }
+
+    throw new Error(`Unknown command "${command}". Run \`node scripts/catalog.mjs --help\` to see available commands.`);
+  } finally {
+    uninstallSigint();
+  }
 }
 
 const isDirectRun = Boolean(

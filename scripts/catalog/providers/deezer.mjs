@@ -361,3 +361,74 @@ export async function fetchDeezerTrackDates(deezerId, { minYear = 1950 } = {}) {
   const albumYear = /^\d{4}$/.test(albRd) && Number(albRd) >= minYear ? Number(albRd) : null;
   return { trackYear, albumYear };
 }
+
+export function parseDeezerTrackId(input) {
+  const str = String(input || '').trim();
+  if (!str) return null;
+  if (/^\d{4,15}$/.test(str)) return Number(str);
+  const m = str.match(/deezer\.com\/(?:[a-z]{2}\/)?track\/(\d{4,15})/i);
+  return m ? Number(m[1]) : null;
+}
+
+export async function fetchDeezerTrackById(trackId, { minYear = 1950, currentYear = new Date().getUTCFullYear() } = {}) {
+  const id = parseDeezerTrackId(trackId);
+  if (!id) return null;
+  const tr = await fetchJson(`https://api.deezer.com/track/${encodeURIComponent(id)}`, { retries: 3 });
+  if (!tr || typeof tr !== 'object' || tr.error || !tr.id) return null;
+
+  const contribs = [];
+  if (tr.artist?.name) contribs.push(tr.artist.name);
+  for (const c of tr.contributors || []) {
+    if (c?.name && !contribs.includes(c.name)) contribs.push(c.name);
+  }
+  const rawTitle = tr.title || tr.title_short || '';
+  const rd = String(tr.release_date || tr.album?.release_date || '').slice(0, 4);
+  const yrNum = /^\d{4}$/.test(rd) ? Number(rd) : null;
+  const year = yrNum && yrNum >= minYear && yrNum <= currentYear ? yrNum : currentYear;
+
+  return {
+    source: 'deezer',
+    itunesId: null,
+    deezerId: Number(tr.id),
+    rawTitle,
+    title: cleanDisplayTitle(rawTitle),
+    apiArtist: tr.artist?.name || contribs[0] || '',
+    contribs,
+    album: tr.album?.title || '',
+    year,
+    rank: Number(tr.rank) || 0,
+    hasPreview: Boolean(tr.preview),
+    previewUrl: null,
+    coverUrl: tr.album?.cover_xl || tr.album?.cover_big || tr.album?.cover_medium || '',
+    listenUrl: tr.link || `https://www.deezer.com/track/${tr.id}`
+  };
+}
+
+export async function searchDeezerTracks(artist = '', title = '', { limit = 8 } = {}) {
+  const q = [artist, title].map((s) => String(s || '').trim()).filter(Boolean).join(' ');
+  if (!q) return [];
+  const data = (await fetchJson(`https://api.deezer.com/search?q=${encodeURIComponent(q)}&limit=${Math.min(25, Math.max(1, limit))}`, { retries: 2 })) || {};
+  const out = [];
+  for (const tr of data.data || []) {
+    if (!tr?.id) continue;
+    const rawTitle = tr.title || '';
+    const aname = tr.artist?.name || '';
+    out.push({
+      source: 'deezer',
+      deezerId: Number(tr.id),
+      itunesId: null,
+      rawTitle,
+      title: cleanDisplayTitle(rawTitle),
+      apiArtist: aname,
+      contribs: aname ? aname.split(/[,&]/).map((x) => x.trim()).filter(Boolean) : [],
+      album: tr.album?.title || '',
+      year: null,
+      rank: Number(tr.rank) || 0,
+      hasPreview: Boolean(tr.preview),
+      previewUrl: null,
+      coverUrl: tr.album?.cover_xl || tr.album?.cover_big || '',
+      listenUrl: tr.link || `https://www.deezer.com/track/${tr.id}`
+    });
+  }
+  return out;
+}

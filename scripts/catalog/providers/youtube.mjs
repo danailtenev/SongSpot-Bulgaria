@@ -52,6 +52,32 @@ export function normalizeUploadDate(raw = '') {
   return null;
 }
 
+export function parseYoutubeVideoId(input = '') {
+  const str = String(input || '').trim();
+  if (!str) return null;
+  if (/^[A-Za-z0-9_-]{11}$/.test(str)) return str;
+  const patterns = [
+    /(?:youtube\.com|music\.youtube\.com)\/watch\?(?:[^\s#]*&)?v=([A-Za-z0-9_-]{11})/i,
+    /youtu\.be\/([A-Za-z0-9_-]{11})/i,
+    /youtube\.com\/(?:shorts|embed|live)\/([A-Za-z0-9_-]{11})/i
+  ];
+  for (const re of patterns) {
+    const m = str.match(re);
+    if (m) return m[1];
+  }
+  return null;
+}
+
+export function extractYoutubeIdsFromText(text = '') {
+  const str = String(text || '');
+  const found = [];
+  const re = /(?:(?:https?:\/\/)?(?:www\.|m\.|music\.)?(?:youtube\.com\/(?:watch\?(?:[^\s#]*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/))([A-Za-z0-9_-]{11})/gi;
+  for (const m of str.matchAll(re)) {
+    if (!found.includes(m[1])) found.push(m[1]);
+  }
+  return found;
+}
+
 let cachedYtDlpCheck = new Map();
 
 export async function isYtDlpAvailable(ytDlpBin = process.env.YT_DLP_BIN || 'yt-dlp') {
@@ -137,6 +163,76 @@ export async function hydrateYtDlpVideo(videoId, { ytDlpBin = process.env.YT_DLP
   } catch {
     return null;
   }
+}
+
+export async function fetchYoutubeVideoById(videoId, {
+  provider = 'auto',
+  apiKey = process.env.YOUTUBE_API_KEY || '',
+  ytDlpBin = process.env.YT_DLP_BIN || 'yt-dlp'
+} = {}) {
+  const id = parseYoutubeVideoId(videoId);
+  if (!id) return null;
+
+  const tryApi = async () => {
+    if (!apiKey) return null;
+    let quotaTripped = false;
+    const qs = new URLSearchParams({
+      part: 'snippet,statistics,contentDetails',
+      id,
+      key: apiKey
+    });
+    const data = await fetchJson(`https://www.googleapis.com/youtube/v3/videos?${qs}`, {
+      retries: 2,
+      timeoutMs: 14000,
+      onQuotaError: (_s, body) => {
+        if (/quotaExceeded|dailyLimitExceeded|rateLimitExceeded/i.test(body || '')) {
+          quotaTripped = true;
+          return true;
+        }
+        return false;
+      }
+    });
+    if (quotaTripped) throw new YoutubeQuotaError();
+    const v = data?.items?.[0];
+    if (!v?.id) return null;
+    const desc = v.snippet?.description || '';
+    return {
+      youtubeId: v.id,
+      youtubeViews: Number(v.statistics?.viewCount) || 0,
+      ytTitle: v.snippet?.title || '',
+      ytChannel: v.snippet?.channelTitle || '',
+      duration: parseIso8601DurationSeconds(v.contentDetails?.duration || ''),
+      publishDate: normalizeUploadDate(v.snippet?.publishedAt || ''),
+      releasedOn: extractTopicReleasedOn(desc)
+    };
+  };
+
+  const tryYtDlp = async () => {
+    const obj = await hydrateYtDlpVideo(id, { ytDlpBin });
+    if (!obj) return null;
+    return {
+      youtubeId: obj.id || id,
+      youtubeViews: Number(obj.view_count) || 0,
+      ytTitle: obj.title || '',
+      ytChannel: obj.channel || '',
+      duration: Number(obj.duration) || 0,
+      publishDate: obj.publishDate || null,
+      releasedOn: extractTopicReleasedOn(obj.description || '')
+    };
+  };
+
+  if (provider === 'youtube-api') return tryApi();
+  if (provider === 'yt-dlp') return tryYtDlp();
+
+  if (apiKey) {
+    try {
+      const viaApi = await tryApi();
+      if (viaApi) return viaApi;
+    } catch (err) {
+      if (!(err instanceof YoutubeQuotaError)) throw err;
+    }
+  }
+  return tryYtDlp();
 }
 
 export async function searchYoutubeDataApi(query, limit = 8, { apiKey } = {}) {

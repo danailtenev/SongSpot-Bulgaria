@@ -58,18 +58,20 @@ export async function listBuiltInPresets() {
   }
 }
 
+export function resolvePresetFilePath(presetSpec = 'bg') {
+  if (!presetSpec || presetSpec === 'generic') return null;
+  if (!presetSpec.endsWith('.json') && !presetSpec.includes(path.sep) && !presetSpec.includes('/')) {
+    return path.join(PRESETS_DIR, `${presetSpec}.json`);
+  }
+  return path.resolve(presetSpec);
+}
+
 export async function loadPreset(presetSpec = 'bg') {
   if (!presetSpec || presetSpec === 'generic') {
     return normalizePreset(FALLBACK_PRESET);
   }
 
-  let filePath = presetSpec;
-  if (!presetSpec.endsWith('.json') && !presetSpec.includes(path.sep) && !presetSpec.includes('/')) {
-    filePath = path.join(PRESETS_DIR, `${presetSpec}.json`);
-  } else {
-    filePath = path.resolve(presetSpec);
-  }
-
+  const filePath = resolvePresetFilePath(presetSpec);
   const raw = JSON.parse(await fs.readFile(filePath, 'utf8'));
   return normalizePreset({ ...FALLBACK_PRESET, ...raw });
 }

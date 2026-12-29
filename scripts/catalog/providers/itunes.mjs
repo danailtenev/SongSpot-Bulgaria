@@ -236,3 +236,79 @@ export async function searchItunesCatalog(term, { country = 'BG', limit = 200 } 
   }
   return rows;
 }
+
+export function parseItunesTrackId(input) {
+  const str = String(input || '').trim();
+  if (!str) return null;
+  if (/^\d{4,15}$/.test(str)) return Number(str);
+  // Apple Music album URL with track query param (?i=123456)
+  const qMatch = str.match(/(?:music|itunes)\.apple\.com\/[^\s]*?[?&]i=(\d{4,15})/i);
+  if (qMatch) return Number(qMatch[1]);
+  // Direct song URL (/song/<slug>/<id>)
+  const sMatch = str.match(/(?:music|itunes)\.apple\.com\/[^\s]*?\/song\/(?:[^/?#]+\/)?(\d{4,15})/i);
+  if (sMatch) return Number(sMatch[1]);
+  return null;
+}
+
+export async function fetchItunesTrackById(trackId, { country = 'BG', minYear = 1950, currentYear = new Date().getUTCFullYear() } = {}) {
+  const id = parseItunesTrackId(trackId);
+  if (!id) return null;
+  const qs = new URLSearchParams({ id: String(id), country, entity: 'song' });
+  const data = await fetchJson(`https://itunes.apple.com/lookup?${qs}`, { retries: 3 });
+  const r = (data?.results || []).find((row) => row.wrapperType === 'track' || row.kind === 'song');
+  if (!r || !r.trackId) return null;
+
+  const rd = String(r.releaseDate || '').slice(0, 4);
+  const yrNum = /^\d{4}$/.test(rd) ? Number(rd) : null;
+  const year = yrNum && yrNum >= minYear && yrNum <= currentYear ? yrNum : currentYear;
+  const rawTitle = r.trackName || '';
+  const aname = r.artistName || '';
+  return {
+    source: 'itunes',
+    itunesId: Number(r.trackId),
+    deezerId: null,
+    rawTitle,
+    title: cleanDisplayTitle(rawTitle),
+    apiArtist: aname,
+    contribs: aname ? aname.split(/[,&]/).map((x) => x.trim()).filter(Boolean) : [],
+    album: r.collectionName || '',
+    year,
+    rank: 50000,
+    hasPreview: Boolean(r.previewUrl),
+    previewUrl: r.previewUrl || null,
+    coverUrl: String(r.artworkUrl100 || '').replace('100x100bb', '600x600bb'),
+    listenUrl: r.trackViewUrl || ''
+  };
+}
+
+export async function searchItunesTracks(artist = '', title = '', { country = 'BG', limit = 8 } = {}) {
+  const term = [artist, title].map((s) => String(s || '').trim()).filter(Boolean).join(' ');
+  if (!term) return [];
+  const qs = new URLSearchParams({ term, country, entity: 'song', limit: String(Math.min(25, Math.max(1, limit))) });
+  const data = (await fetchJson(`https://itunes.apple.com/search?${qs}`, { retries: 2 })) || {};
+  const out = [];
+  for (const r of data.results || []) {
+    if (!r?.trackId) continue;
+    const rd = String(r.releaseDate || '').slice(0, 4);
+    const yrNum = /^\d{4}$/.test(rd) ? Number(rd) : null;
+    const rawTitle = r.trackName || '';
+    const aname = r.artistName || '';
+    out.push({
+      source: 'itunes',
+      itunesId: Number(r.trackId),
+      deezerId: null,
+      rawTitle,
+      title: cleanDisplayTitle(rawTitle),
+      apiArtist: aname,
+      contribs: aname ? aname.split(/[,&]/).map((x) => x.trim()).filter(Boolean) : [],
+      album: r.collectionName || '',
+      year: yrNum,
+      rank: 50000,
+      hasPreview: Boolean(r.previewUrl),
+      previewUrl: r.previewUrl || null,
+      coverUrl: String(r.artworkUrl100 || '').replace('100x100bb', '600x600bb'),
+      listenUrl: r.trackViewUrl || ''
+    });
+  }
+  return out;
+}

@@ -8,7 +8,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { CURRENT_YEAR } from './config.mjs';
-import { backupCatalog, JsonCache, readCatalog, runPool, sleep, writeCatalogAtomic } from './http.mjs';
+import { backupCatalog, createProgressReporter, JsonCache, readCatalog, runPool, sleep, writeCatalogAtomic } from './http.mjs';
 import {
   fetchDeezerAnchorTracksFallback,
   fetchDeezerArtistTracks,
@@ -427,6 +427,10 @@ export async function enrichYoutubeForTracks(tracks, {
   let foundNew = 0;
   let quotaStopped = false;
   const effectiveConcurrency = ytClient.activeBackend === 'youtube-api' ? Math.min(concurrency, 3) : Math.min(concurrency, 5);
+  const progress = createProgressReporter(todo.length, {
+    label: `YT [${ytClient.activeBackend}]`,
+    log
+  });
 
   try {
     await runPool(todo, effectiveConcurrency, async (song) => {
@@ -457,13 +461,14 @@ export async function enrichYoutubeForTracks(tracks, {
         }
       } finally {
         done++;
+        progress.update(done, `${foundNew} matched`);
         if (done % 15 === 0 || done === todo.length) {
-          log(`  YT [${ytClient.activeBackend}] progress: ${done}/${todo.length} (${foundNew} matched)`);
           await ytCache.save({ pretty: true });
         }
       }
     });
   } catch (err) {
+    progress.finish(done, `${foundNew} matched`);
     await ytCache.save({ pretty: true });
     if (err instanceof YoutubeQuotaError) {
       log(`⚠️  Stopped cleanly on YouTube Data API v3 quota limit (${done}/${todo.length} checked, cache saved).`);
@@ -473,6 +478,7 @@ export async function enrichYoutubeForTracks(tracks, {
     throw err;
   }
 
+  progress.finish(done, `${foundNew} matched`);
   await ytCache.save({ pretty: true });
   return { matched: cachedHits + foundNew, total: tracks.length, quotaStopped: false };
 }
@@ -592,13 +598,16 @@ export async function syncReleaseYearsForTracks(tracks, {
     if (dzTodo.length > 0) {
       log(`  Checking Deezer album release dates for ${dzTodo.length} track(s)...`);
       let done = 0;
+      const dzProgress = createProgressReporter(dzTodo.length, { label: 'Deezer dates', log, milestoneEvery: 50 });
       await runPool(dzTodo, 5, async (s) => {
         const res = await fetchDeezerTrackDates(s.deezerId, { minYear: preset.minYear });
         dzDateCache.set(String(s.deezerId), res);
         done++;
+        dzProgress.update(done);
         if (done % 50 === 0 || done === dzTodo.length) await dzDateCache.save();
         await sleep(75);
       });
+      dzProgress.finish(done);
     }
   }
 
@@ -847,6 +856,7 @@ export async function runAddPipeline(seeds, {
   skipValidate = false,
   onlyPhase = null,
   pickCandidate = null,
+  maxBackups = 20,
   log = console.log
 }) {
   const existingSongs = await readCatalog(catalogPath, { createIfMissing: true });
@@ -946,7 +956,7 @@ export async function runAddPipeline(seeds, {
   }
 
   if (added.length > 0) {
-    const backupPath = await backupCatalog(catalogPath, cacheDir);
+    const backupPath = await backupCatalog(catalogPath, cacheDir, { maxBackups });
     if (backupPath) log(`  Backup saved -> ${backupPath}`);
     await writeCatalogAtomic(catalogPath, merged);
     log(`\n✅ Added ${added.length} track(s) to ${catalogPath} (catalog total: ${merged.length}).`);

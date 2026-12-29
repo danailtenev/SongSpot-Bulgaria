@@ -22,8 +22,14 @@ npm run validate:catalog -- --strict
 The easiest and safest way to add an artist or batch of tracks is the built-in **All-in-One Catalog Toolkit** (see [`scripts/catalog/README.md`](scripts/catalog/README.md)):
 
 ```bash
-# Interactive wizard (guides you through adding 1 artist or importing JSON/CSV/TXT)
+# Interactive grouped wizard (add songs/artists, edit/remove, triage reports, rescue unmatched, rollback, doctor)
 npm run catalog
+
+# Quick readiness check (Node, .env, yt-dlp/API key, preset, catalog health)
+node scripts/catalog.mjs doctor
+
+# Add a single track directly via Deezer/Apple Music URL (dry-run preview first)
+node scripts/catalog.mjs add-track --url "https://www.deezer.com/track/1488711212" --genre rap --dry-run
 
 # Or add a single artist directly with a dry-run preview first
 node scripts/catalog.mjs add-artist \

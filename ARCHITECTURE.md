@@ -45,11 +45,11 @@ Zero external `npm` runtime dependencies (`package.json` uses `"type": "module"`
 - **`public/manifest.json` & `public/sw.js`**: Minimal PWA shell (caches only `/icons/*` and `/manifest.json` so code updates apply immediately).
 
 ### Tooling & Tests (`scripts/`, `tests/`)
-- **`scripts/catalog.mjs` + `scripts/catalog/`**: Zero-dependency All-in-One catalog scraper, enricher, calibrator & validator (interactive wizard + scriptable CLI; pluggable `yt-dlp` and Google Cloud YouTube Data API v3 backends; externalized presets in `scripts/catalog/presets/bg.json`).
+- **`scripts/catalog.mjs` + `scripts/catalog/`**: Zero-dependency All-in-One catalog toolkit (`wizard.mjs`, `curation.mjs`, `pipeline.mjs`, `env.mjs`, `http.mjs`, `providers/*`, `presets/bg.json`) supporting `add-artist`, `add-track`, `import`, `search`, `edit`, `remove`, `triage-reports`, `review-unmatched`, `sync-youtube` (`yt-dlp` / YouTube Data API v3), `sync-years`, `normalize`, `calibrate`, `sync-spotify`, `validate`, `backups`/`rollback`, and `doctor` (with auto `.env` loading, backup pruning, live progress/ETA, and `Ctrl+C` cache flush).
 - **`scripts/validate_catalog.mjs`**: Offline catalog invariant validator + online Deezer/iTunes dead-preview sweeper.
 - **`scripts/check.mjs`**: Cross-platform `node --check` runner across all `.js`/`.mjs` files.
 - **`scripts/stats.mjs`**: CLI viewer for local/on-disk anonymous stats (honors `DATA_DIR` / `STATS_PATH`).
-- **`tests/`**: Zero-dependency `node:test` suites (`core.test.mjs`, `catalog.test.mjs`, `i18n.test.mjs`, `server.test.mjs`, `ws.test.mjs`).
+- **`tests/`**: Zero-dependency, catalog-independent `node:test` suites (`fixtures.mjs`, `core.test.mjs`, `catalog.test.mjs`, `i18n.test.mjs`, `server.test.mjs`, `ws.test.mjs`).
 
 ---
 

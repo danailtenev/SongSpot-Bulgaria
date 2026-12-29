@@ -5,6 +5,10 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
+export const DEFAULT_MAX_BACKUPS = 20;
+
+const ACTIVE_CACHES = new Set();
+
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export async function fetchJson(url, { retries = 4, timeoutMs = 15000, headers = {}, onQuotaError = null } = {}) {
@@ -83,11 +87,83 @@ export async function runPool(items, concurrency, workerFn) {
   return results;
 }
 
+export function formatEta(ms) {
+  if (!Number.isFinite(ms) || ms <= 0) return '0s';
+  const sec = Math.max(1, Math.round(ms / 1000));
+  if (sec < 60) return `${sec}s`;
+  const min = Math.floor(sec / 60);
+  const rem = sec % 60;
+  if (min < 60) return `${min}m${String(rem).padStart(2, '0')}s`;
+  const hr = Math.floor(min / 60);
+  return `${hr}h${String(min % 60).padStart(2, '0')}m`;
+}
+
+/**
+ * Live single-line progress + ETA reporter on TTY terminals, falling back to
+ * clean periodic milestone lines on non-TTY streams (CI logs, pipes).
+ */
+export function createProgressReporter(total, {
+  label = 'Progress',
+  stream = process.stdout,
+  log = console.log,
+  milestoneEvery = 15
+} = {}) {
+  const isTty = Boolean(stream && stream.isTTY && log === console.log);
+  const startedAt = Date.now();
+  let lastRenderAt = 0;
+  let lastLen = 0;
+  let closed = false;
+
+  function render(done, extra = '', { force = false } = {}) {
+    if (closed) return;
+    const clampedTotal = Math.max(1, Number(total) || 1);
+    const clampedDone = Math.max(0, Math.min(clampedTotal, Number(done) || 0));
+    const pct = Math.round((clampedDone / clampedTotal) * 100);
+    const elapsed = Date.now() - startedAt;
+    const etaStr = clampedDone > 0 && clampedDone < clampedTotal
+      ? ` · ETA ${formatEta((elapsed / clampedDone) * (clampedTotal - clampedDone))}`
+      : '';
+    const extraStr = extra ? ` · ${extra}` : '';
+    const line = `  ${label}: ${clampedDone}/${clampedTotal} (${pct}%)${etaStr}${extraStr}`;
+
+    if (isTty) {
+      const now = Date.now();
+      if (!force && clampedDone < clampedTotal && now - lastRenderAt < 120) return;
+      lastRenderAt = now;
+      const pad = lastLen > line.length ? ' '.repeat(lastLen - line.length) : '';
+      stream.write(`\r${line}${pad}`);
+      lastLen = line.length;
+      if (clampedDone >= clampedTotal) {
+        stream.write('\n');
+        closed = true;
+      }
+      return;
+    }
+
+    if (force || clampedDone === clampedTotal || (clampedDone > 0 && clampedDone % milestoneEvery === 0)) {
+      log(line);
+      if (clampedDone >= clampedTotal) closed = true;
+    }
+  }
+
+  function finish(done = total, extra = '') {
+    if (closed) return;
+    render(done, extra, { force: true });
+    if (isTty && !closed) {
+      stream.write('\n');
+      closed = true;
+    }
+  }
+
+  return { update: render, finish };
+}
+
 export class JsonCache {
   constructor(filePath, initial = {}) {
     this.filePath = filePath;
     this.data = initial;
     this.dirty = false;
+    ACTIVE_CACHES.add(this);
   }
 
   static async load(filePath, fallback = {}) {
@@ -122,6 +198,52 @@ export class JsonCache {
     await fs.rename(tmp, this.filePath);
     this.dirty = false;
   }
+
+  dispose() {
+    ACTIVE_CACHES.delete(this);
+  }
+}
+
+export async function flushAllCaches() {
+  let flushed = 0;
+  for (const cache of [...ACTIVE_CACHES]) {
+    if (cache.dirty) {
+      await cache.save({ pretty: true }).catch(() => {});
+      flushed++;
+    }
+  }
+  return flushed;
+}
+
+/**
+ * Installs a SIGINT (Ctrl+C) handler that flushes all dirty JsonCache instances
+ * and runs an optional async cleanup callback before exiting cleanly.
+ */
+export function installSigintHandler(onInterrupt = null) {
+  let handling = false;
+  const handler = async () => {
+    if (handling) {
+      process.exit(130);
+    }
+    handling = true;
+    process.stdout.write('\n⚠️  Interrupted (Ctrl+C) — flushing caches and saving safe progress...\n');
+    try {
+      if (typeof onInterrupt === 'function') {
+        await onInterrupt();
+      }
+      const flushed = await flushAllCaches();
+      if (flushed > 0) {
+        process.stdout.write(`  Saved ${flushed} cache file(s).\n`);
+      }
+    } catch (err) {
+      process.stderr.write(`  Cleanup warning: ${err?.message || err}\n`);
+    }
+    process.exit(130);
+  };
+  process.on('SIGINT', handler);
+  return () => {
+    process.off('SIGINT', handler);
+  };
 }
 
 export async function readCatalog(catalogPath, { createIfMissing = false } = {}) {
@@ -140,7 +262,57 @@ export async function readCatalog(catalogPath, { createIfMissing = false } = {})
   }
 }
 
-export async function backupCatalog(catalogPath, cacheDir) {
+export async function listCatalogBackups(catalogPath, cacheDir, { includeTrackCount = false } = {}) {
+  const backupsDir = path.join(cacheDir, 'backups');
+  const base = path.basename(catalogPath, path.extname(catalogPath));
+  const prefix = `${base}.`;
+  let names = [];
+  try {
+    names = (await fs.readdir(backupsDir))
+      .filter((f) => f.startsWith(prefix) && f.endsWith('.json'));
+  } catch {
+    return [];
+  }
+
+  const out = [];
+  for (const name of names) {
+    const fullPath = path.join(backupsDir, name);
+    const stat = await fs.stat(fullPath).catch(() => null);
+    if (!stat || !stat.isFile()) continue;
+    let trackCount = null;
+    if (includeTrackCount) {
+      try {
+        const parsed = JSON.parse(await fs.readFile(fullPath, 'utf8'));
+        if (Array.isArray(parsed)) trackCount = parsed.length;
+      } catch {
+        trackCount = null;
+      }
+    }
+    out.push({
+      name,
+      path: fullPath,
+      sizeBytes: stat.size,
+      mtimeMs: stat.mtimeMs,
+      trackCount
+    });
+  }
+  out.sort((a, b) => b.name.localeCompare(a.name) || b.mtimeMs - a.mtimeMs);
+  return out;
+}
+
+export async function pruneCatalogBackups(catalogPath, cacheDir, maxBackups = DEFAULT_MAX_BACKUPS) {
+  const keep = Math.max(1, Number(maxBackups) || DEFAULT_MAX_BACKUPS);
+  const backups = await listCatalogBackups(catalogPath, cacheDir);
+  if (backups.length <= keep) return [];
+  const removed = [];
+  for (const old of backups.slice(keep)) {
+    await fs.unlink(old.path).catch(() => {});
+    removed.push(old.path);
+  }
+  return removed;
+}
+
+export async function backupCatalog(catalogPath, cacheDir, { maxBackups = DEFAULT_MAX_BACKUPS } = {}) {
   try {
     await fs.access(catalogPath);
   } catch {
@@ -152,7 +324,35 @@ export async function backupCatalog(catalogPath, cacheDir) {
   const base = path.basename(catalogPath, path.extname(catalogPath));
   const backupPath = path.join(backupsDir, `${base}.${stamp}.json`);
   await fs.copyFile(catalogPath, backupPath);
+  if (Number.isFinite(Number(maxBackups)) && Number(maxBackups) > 0) {
+    await pruneCatalogBackups(catalogPath, cacheDir, Number(maxBackups));
+  }
   return backupPath;
+}
+
+export async function restoreCatalogBackup(catalogPath, backupTarget, cacheDir, { maxBackups = DEFAULT_MAX_BACKUPS } = {}) {
+  let targetPath = null;
+  const backups = await listCatalogBackups(catalogPath, cacheDir);
+  if (!backupTarget || backupTarget === 'latest') {
+    if (backups.length === 0) {
+      throw new Error(`No backups found for ${catalogPath} in ${path.join(cacheDir, 'backups')}.`);
+    }
+    targetPath = backups[0].path;
+  } else {
+    const byName = backups.find((b) => b.name === backupTarget);
+    targetPath = byName ? byName.path : path.resolve(backupTarget);
+  }
+
+  const raw = await fs.readFile(targetPath, 'utf8');
+  const parsed = JSON.parse(raw);
+  if (!Array.isArray(parsed)) {
+    throw new Error(`Backup file ${targetPath} does not contain a valid catalog JSON array.`);
+  }
+
+  // Save a safety snapshot of the current catalog so rollback itself is reversible
+  const safetyBackupPath = await backupCatalog(catalogPath, cacheDir, { maxBackups });
+  await writeCatalogAtomic(catalogPath, parsed);
+  return { restoredFrom: targetPath, safetyBackupPath, trackCount: parsed.length };
 }
 
 export async function writeCatalogAtomic(catalogPath, songs) {

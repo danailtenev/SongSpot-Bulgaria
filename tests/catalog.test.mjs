@@ -23,11 +23,34 @@ import {
   buildYoutubeQueries,
   createYoutubeClient,
   extractTopicReleasedOn,
+  extractYoutubeIdsFromText,
   parseIso8601DurationSeconds,
+  parseYoutubeVideoId,
   scoreYoutubeEntry,
   searchYoutubeDataApi,
   YoutubeQuotaError
 } from '../scripts/catalog/providers/youtube.mjs';
+import { parseDeezerTrackId } from '../scripts/catalog/providers/deezer.mjs';
+import { parseItunesTrackId } from '../scripts/catalog/providers/itunes.mjs';
+import { loadDotEnv, parseEnvContent } from '../scripts/catalog/env.mjs';
+import {
+  backupCatalog,
+  createProgressReporter,
+  flushAllCaches,
+  JsonCache,
+  listCatalogBackups,
+  restoreCatalogBackup,
+  writeCatalogAtomic
+} from '../scripts/catalog/http.mjs';
+import {
+  addSingleTrack,
+  editCatalogTrack,
+  removeCatalogTracks,
+  reviewUnmatchedSession,
+  runDoctor,
+  searchCatalogTracks,
+  triageReportsSession
+} from '../scripts/catalog/curation.mjs';
 import {
   mergeIntoCatalog,
   normalizeCyrillicForTracks,
@@ -35,7 +58,7 @@ import {
 } from '../scripts/catalog/pipeline.mjs';
 import { parseCliArgs } from '../scripts/catalog.mjs';
 import { validateCatalogOffline } from '../scripts/validate_catalog.mjs';
-import { makeTestPreset } from './fixtures.mjs';
+import { makeTestPreset, makeTestSongs } from './fixtures.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, '..');
@@ -257,6 +280,273 @@ test('catalog pipeline: merge quarantine, difficulty calibration, Cyrillic norma
     assert.equal(yrTracks[0].year, 2001);
     assert.equal(yrTracks[1].year, 2021);
     assert.equal(yrTracks[2].year, 2022);
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('catalog helpers: .env loader, URL/ID parsers, backup pruning/rollback, progress & cache flush', async () => {
+  const parsed = parseEnvContent('# comment\nexport FOO=bar # inline\nQUOTED="hello\\nworld"\nSINGLE=\'abc\'\n');
+  assert.deepEqual(parsed, { FOO: 'bar', QUOTED: 'hello\nworld', SINGLE: 'abc' });
+
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'songspot-env-bak-test-'));
+  try {
+    await fs.writeFile(path.join(tmpDir, '.env'), 'YOUTUBE_API_KEY=from_file\nEXISTING_VAR=from_file\n', 'utf8');
+    const targetEnv = { EXISTING_VAR: 'from_shell' };
+    const envRes = await loadDotEnv(tmpDir, { targetEnv });
+    assert.equal(envRes.loaded, true);
+    assert.equal(targetEnv.YOUTUBE_API_KEY, 'from_file');
+    assert.equal(targetEnv.EXISTING_VAR, 'from_shell');
+
+    // URL & ID parsers
+    assert.equal(parseDeezerTrackId('https://www.deezer.com/bg/track/1488711212?utm=1'), 1488711212);
+    assert.equal(parseDeezerTrackId('1488711212'), 1488711212);
+    assert.equal(parseItunesTrackId('https://music.apple.com/bg/album/demo/11111?i=222222'), 222222);
+    assert.equal(parseItunesTrackId('https://music.apple.com/bg/song/demo/333333'), 333333);
+    assert.equal(parseYoutubeVideoId('https://youtu.be/3ecFR1dc3AA?t=10'), '3ecFR1dc3AA');
+    assert.equal(parseYoutubeVideoId('https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=RD'), 'dQw4w9WgXcQ');
+    assert.equal(parseYoutubeVideoId('https://www.youtube.com/shorts/abcdefghijk'), 'abcdefghijk');
+    assert.deepEqual(extractYoutubeIdsFromText('Try https://youtu.be/3ecFR1dc3AA or https://youtube.com/watch?v=dQw4w9WgXcQ'), ['3ecFR1dc3AA', 'dQw4w9WgXcQ']);
+
+    // Backup pruning + reversible rollback
+    const catPath = path.join(tmpDir, 'songs.json');
+    const cacheDir = path.join(tmpDir, 'cache');
+    await writeCatalogAtomic(catPath, [{ id: 'v1' }]);
+    const b1 = await backupCatalog(catPath, cacheDir, { maxBackups: 2 });
+    await new Promise((r) => setTimeout(r, 15));
+    await writeCatalogAtomic(catPath, [{ id: 'v1' }, { id: 'v2' }]);
+    await backupCatalog(catPath, cacheDir, { maxBackups: 2 });
+    await new Promise((r) => setTimeout(r, 15));
+    await writeCatalogAtomic(catPath, [{ id: 'v1' }, { id: 'v2' }, { id: 'v3' }]);
+    await backupCatalog(catPath, cacheDir, { maxBackups: 2 });
+
+    const backups = await listCatalogBackups(catPath, cacheDir, { includeTrackCount: true });
+    assert.equal(backups.length, 2, 'Expected backup pruning to retain at most 2 backups');
+    assert.ok(b1 && !backups.some((b) => b.path === b1), 'Oldest backup should be pruned');
+
+    const restored = await restoreCatalogBackup(catPath, backups[1].name, cacheDir, { maxBackups: 5 });
+    assert.equal(restored.trackCount, 2);
+    assert.ok(restored.safetyBackupPath);
+    const afterRestore = JSON.parse(await fs.readFile(catPath, 'utf8'));
+    assert.equal(afterRestore.length, 2);
+
+    // Dirty cache flush + non-TTY progress reporter
+    const cache = await JsonCache.load(path.join(cacheDir, 'flush_test.json'), {});
+    cache.set('k', 42);
+    const flushed = await flushAllCaches();
+    assert.ok(flushed >= 1);
+    cache.dispose();
+    const diskCache = JSON.parse(await fs.readFile(path.join(cacheDir, 'flush_test.json'), 'utf8'));
+    assert.equal(diskCache.k, 42);
+
+    const lines = [];
+    const prog = createProgressReporter(4, { label: 'Test', stream: { isTTY: false }, log: (l) => lines.push(l), milestoneEvery: 2 });
+    prog.update(2, 'ok');
+    prog.finish(4, 'done');
+    assert.equal(lines.length, 2);
+    assert.ok(lines[1].includes('4/4 (100%)'));
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('catalog curation: search, edit (with YT hydration & collision guard), remove (with optional --exclude) & add-track', async () => {
+  const preset = makeTestPreset();
+  const songs = makeTestSongs();
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'songspot-curation-test-'));
+
+  try {
+    // 1. Search (Cyrillic, shlyokavitsa, genre filter)
+    const s1 = searchCatalogTracks(songs, { query: 'bqla roza' });
+    assert.equal(s1.totalMatches, 1);
+    assert.equal(s1.tracks[0].title, 'Бяла роза');
+
+    const s2 = searchCatalogTracks(songs, { genre: 'rock', difficulty: 1 });
+    assert.ok(s2.totalMatches >= 1 && s2.tracks.every((t) => t.genre === 'rock' && t.difficulty === 1));
+
+    // 2. Edit with YouTube auto-hydration + collision protection
+    const targetId = songs[0].id;
+    const edited = await editCatalogTrack(
+      songs,
+      targetId,
+      { title: 'Бяла Роза (Класика)', youtube: 'https://youtu.be/NewVidId123' },
+      {
+        preset,
+        hydrateYoutubeFn: async (vid) => ({
+          youtubeId: vid,
+          youtubeViews: 12_345_678,
+          releasedOn: '1996-03-10',
+          publishDate: '2012-01-01'
+        })
+      }
+    );
+    assert.equal(edited.track.titleLatin, 'Byala Roza (Klasika)');
+    assert.equal(edited.track.youtubeId, 'NewVidId123');
+    assert.equal(edited.track.youtubeViews, 12_345_678);
+    assert.equal(edited.track.year, 1996);
+    assert.equal(edited.track.era, 'classic');
+
+    await assert.rejects(
+      () => editCatalogTrack(songs, songs[1].id, { youtube: 'NewVidId123' }, { preset, noFetch: true }),
+      /already used/i
+    );
+
+    // 3. Remove by artist WITHOUT touching preset, then WITH excludeArtist=true
+    const presetPath = path.join(tmpDir, 'preset.json');
+    await fs.writeFile(presetPath, JSON.stringify({ id: 'bg', excludedArtists: [] }, null, 2), 'utf8');
+
+    const remNoExclude = await removeCatalogTracks(songs, {
+      artist: 'Слави Трифонов',
+      preset,
+      presetPath,
+      excludeArtist: false
+    });
+    assert.equal(remNoExclude.removed.length, 1);
+    assert.equal(remNoExclude.excludedAdded.length, 0);
+    assert.deepEqual(JSON.parse(await fs.readFile(presetPath, 'utf8')).excludedArtists, []);
+
+    const remWithExclude = await removeCatalogTracks(remNoExclude.kept, {
+      artist: 'Калин Вельов',
+      preset,
+      presetPath,
+      excludeArtist: true
+    });
+    assert.equal(remWithExclude.removed.length, 1);
+    assert.ok(remWithExclude.excludedAdded.includes('калин вельов'));
+    const updatedPreset = JSON.parse(await fs.readFile(presetPath, 'utf8'));
+    assert.ok(updatedPreset.excludedArtists.includes('калин вельов'));
+
+    // 4. Single-track add via Deezer URL + pinned YouTube URL hydration
+    const addRes = await addSingleTrack(remWithExclude.kept, {
+      url: 'https://www.deezer.com/track/555666777',
+      genre: 'pop',
+      youtube: 'https://youtu.be/SingleTrk01',
+      preset,
+      cacheDir: tmpDir,
+      skipYears: true,
+      skipNormalize: true,
+      fetchDeezerByIdFn: async (id) => ({
+        source: 'deezer',
+        deezerId: id,
+        itunesId: null,
+        rawTitle: 'Нова Песен',
+        title: 'Нова Песен',
+        apiArtist: 'Нов Изпълнител',
+        contribs: ['Нов Изпълнител'],
+        album: 'Дебют',
+        year: 2024,
+        hasPreview: true,
+        coverUrl: 'https://cdn-images.dzcdn.net/images/cover/x/1000x1000.jpg',
+        listenUrl: `https://www.deezer.com/track/${id}`
+      }),
+      hydrateYoutubeFn: async (vid) => ({
+        youtubeId: vid,
+        youtubeViews: 4_200_000,
+        releasedOn: '2023-06-15',
+        publishDate: '2023-06-16'
+      }),
+      log: () => {}
+    });
+    assert.equal(addRes.added.length, 1);
+    assert.equal(addRes.added[0].id, 'bg-dz-555666777');
+    assert.equal(addRes.added[0].youtubeId, 'SingleTrk01');
+    assert.equal(addRes.added[0].youtubeViews, 4_200_000);
+    assert.equal(addRes.added[0].year, 2023);
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('catalog interactive sessions: triage-reports, review-unmatched & doctor diagnostics', async () => {
+  const preset = makeTestPreset();
+  const songs = makeTestSongs();
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'songspot-triage-test-'));
+
+  try {
+    const catPath = path.join(tmpDir, 'songs.json');
+    const cacheDir = path.join(tmpDir, 'cache');
+    const reportsPath = path.join(tmpDir, 'reports.jsonl');
+    const processedPath = path.join(tmpDir, 'reports.processed.jsonl');
+    const unmatchedPath = path.join(cacheDir, 'unmatched.json');
+    await writeCatalogAtomic(catPath, songs);
+
+    // 1. Triage reports: apply user's YT link on #1, edit year on #2, skip #3
+    const reports = [
+      { ts: '2026-12-29T01:00:00Z', songId: songs[0].id, artist: songs[0].artist, title: songs[0].title, reason: 'wrong_youtube', note: 'Use https://youtu.be/FixedYtId01' },
+      { ts: '2026-12-29T02:00:00Z', songId: songs[1].id, artist: songs[1].artist, title: songs[1].title, reason: 'wrong_date', note: 'Released in 2015' },
+      { ts: '2026-12-29T03:00:00Z', songId: songs[2].id, artist: songs[2].artist, title: songs[2].title, reason: 'wrong_genre', note: '' }
+    ];
+    await fs.writeFile(reportsPath, reports.map((r) => JSON.stringify(r)).join('\n') + '\n', 'utf8');
+
+    const triageAnswers = ['a', 'd', '2015', 's'];
+    let tIdx = 0;
+    const tRes = await triageReportsSession({
+      catalogPath: catPath,
+      reportsPath,
+      processedPath,
+      cacheDir,
+      preset,
+      ask: async () => triageAnswers[tIdx++] ?? 's',
+      hydrateYoutubeFn: async (vid) => ({ youtubeId: vid, youtubeViews: 8_888_888, releasedOn: '1997-05-01' }),
+      log: () => {}
+    });
+    assert.equal(tRes.processedCount, 2);
+    assert.equal(tRes.remainingCount, 1);
+    assert.equal(tRes.modifiedCount, 2);
+
+    const updatedSongs = JSON.parse(await fs.readFile(catPath, 'utf8'));
+    assert.equal(updatedSongs.find((s) => s.id === songs[0].id).youtubeId, 'FixedYtId01');
+    assert.equal(updatedSongs.find((s) => s.id === songs[1].id).year, 2015);
+    const remainingLines = (await fs.readFile(reportsPath, 'utf8')).trim().split('\n').filter(Boolean);
+    const processedLines = (await fs.readFile(processedPath, 'utf8')).trim().split('\n').filter(Boolean);
+    assert.equal(remainingLines.length, 1);
+    assert.equal(processedLines.length, 2);
+
+    // 2. Review unmatched: rescue #1 with pasted YT link, drop #2, skip #3
+    await fs.mkdir(cacheDir, { recursive: true });
+    const unmatched = [
+      { ...songs[0], id: 'bg-dz-700001', deezerId: 700001, title: 'Спасена песен', titleLatin: 'Spasena pesen', youtubeId: null, youtubeViews: 0 },
+      { ...songs[0], id: 'bg-dz-700002', deezerId: 700002, title: 'Изтрита песен', titleLatin: 'Iztrita pesen', youtubeId: null, youtubeViews: 0 },
+      { ...songs[0], id: 'bg-dz-700003', deezerId: 700003, title: 'Отложена песен', titleLatin: 'Otlozhena pesen', youtubeId: null, youtubeViews: 0 }
+    ];
+    await fs.writeFile(unmatchedPath, JSON.stringify(unmatched, null, 2), 'utf8');
+
+    const rescueAnswers = ['y', 'https://youtu.be/RescuedId01', 'd', 's'];
+    let rIdx = 0;
+    const rRes = await reviewUnmatchedSession({
+      catalogPath: catPath,
+      unmatchedPath,
+      cacheDir,
+      preset,
+      ask: async () => rescueAnswers[rIdx++] ?? 's',
+      hydrateYoutubeFn: async (vid) => ({ youtubeId: vid, youtubeViews: 550_000, publishDate: '2021-04-04' }),
+      log: () => {}
+    });
+    assert.equal(rRes.rescuedCount, 1);
+    assert.equal(rRes.droppedCount, 1);
+    assert.equal(rRes.remainingCount, 1);
+
+    const postRescueSongs = JSON.parse(await fs.readFile(catPath, 'utf8'));
+    assert.ok(postRescueSongs.some((s) => s.id === 'bg-dz-700001' && s.youtubeId === 'RescuedId01'));
+    const postUnmatched = JSON.parse(await fs.readFile(unmatchedPath, 'utf8'));
+    assert.equal(postUnmatched.length, 1);
+    assert.equal(postUnmatched[0].id, 'bg-dz-700003');
+
+    // 3. Doctor diagnostics
+    const doc = await runDoctor({
+      rootDir: tmpDir,
+      catalogPath: catPath,
+      cacheDir,
+      reportsPath,
+      presetSpec: 'generic',
+      youtubeApiKey: 'FAKE_KEY',
+      checkYtDlpFn: async () => true
+    });
+    assert.equal(doc.ok, true);
+    assert.equal(doc.catalog.tracks, postRescueSongs.length);
+    assert.equal(doc.pendingReports, 1);
+    assert.equal(doc.unmatchedCount, 1);
+    assert.ok(doc.backupsCount >= 2);
   } finally {
     await fs.rm(tmpDir, { recursive: true, force: true });
   }
