@@ -7,15 +7,11 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { fileURLToPath } from 'node:url';
 
 import { createAppServer, isAllowedWsOrigin } from '../src/server.js';
+import { makeTestSongs } from './fixtures.mjs';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const ROOT_DIR = path.resolve(__dirname, '..');
-const ALL_SONGS = JSON.parse(await fs.readFile(path.join(ROOT_DIR, 'data', 'songs.json'), 'utf8'));
-// Representative slice across genres/difficulties so test startup is instant
-const SAMPLE_SONGS = ALL_SONGS.slice(0, 60);
+const SAMPLE_SONGS = makeTestSongs();
 
 function rawRequest(port, { method = 'GET', path: reqPath = '/', headers = {}, body = null } = {}) {
   return new Promise((resolve, reject) => {

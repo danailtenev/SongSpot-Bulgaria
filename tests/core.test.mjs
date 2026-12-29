@@ -3,34 +3,33 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { damerauDistanceBounded, indexCatalog, searchSongs } from '../public/js/searchEngine.js';
 import { AudioEngine } from '../public/js/audioEngine.js';
 import { createPartyManager } from '../src/partyRooms.js';
 import { createVisitorStats, isLocalOrTailscaleRequest } from '../src/visitorStats.js';
+import { makeTestSongs } from './fixtures.mjs';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const ROOT_DIR = path.resolve(__dirname, '..');
-const SONGS = JSON.parse(await fs.readFile(path.join(ROOT_DIR, 'data', 'songs.json'), 'utf8'));
+const SONGS = makeTestSongs();
 
 test('searchEngine: Cyrillic, shlyokavitsa, and Damerau-Levenshtein typo fallback', () => {
   const indexed = indexCatalog(SONGS);
   assert.equal(indexed.length, SONGS.length);
 
-  assert.equal(damerauDistanceBounded('azsi', 'azis', 1), 1);
-  assert.equal(damerauDistanceBounded('krikso', 'krisko', 1), 1);
+  assert.equal(damerauDistanceBounded('zvezden', 'zvezedn', 1), 1);
+  assert.equal(damerauDistanceBounded('skorost', 'skoorst', 1), 1);
   assert.equal(damerauDistanceBounded('presalava', 'preslava', 1), 1);
-  assert.equal(damerauDistanceBounded('gaena', 'galena', 1), 1);
+  assert.equal(damerauDistanceBounded('lyatna', 'lyata', 1), 1);
 
   const cases = [
-    { q: 'азси', expectSubstr: 'азис' },
-    { q: 'криксо', expectSubstr: 'криско' },
-    { q: 'пресалава', expectSubstr: 'преслава' },
-    { q: 'azsi', expectSubstr: 'азис' },
-    { q: 'krikso', expectSubstr: 'криско' },
-    { q: 'presalava', expectSubstr: 'преслава' },
-    { q: 'bqla rzoa', expectSubstr: 'бяла роза' }
+    { q: 'бяла роза', expectSubstr: 'бяла роза' },
+    { q: 'bqla roza', expectSubstr: 'бяла роза' },
+    { q: 'bqla rzoa', expectSubstr: 'бяла роза' },
+    { q: '6turcite', expectSubstr: 'щурците' },
+    { q: 'моетл', expectSubstr: 'мотел' },
+    { q: 'скорсот', expectSubstr: 'скорост' },
+    { q: 'пресалава', expectSubstr: 'преслава мечта' },
+    { q: 'presalava', expectSubstr: 'преслава мечта' }
   ];
 
   for (const tc of cases) {

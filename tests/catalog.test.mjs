@@ -35,16 +35,19 @@ import {
 } from '../scripts/catalog/pipeline.mjs';
 import { parseCliArgs } from '../scripts/catalog.mjs';
 import { validateCatalogOffline } from '../scripts/validate_catalog.mjs';
+import { makeTestPreset } from './fixtures.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, '..');
 const EXAMPLES_DIR = path.join(ROOT_DIR, 'scripts', 'catalog', 'examples');
 
 test('catalog presets & case-aware transliteration', async () => {
+  // Schema-only smoke check on built-in presets (independent of artist curation edits)
   const bg = await loadPreset('bg');
   assert.equal(bg.id, 'bg');
-  assert.equal(bg.country, 'BG');
-  assert.deepEqual(bg.genres, ['pop', 'rap', 'trap', 'popfolk', 'rock', 'estrada', 'alt', 'folk']);
+  assert.ok(Array.isArray(bg.genres) && bg.genres.length > 0);
+  assert.ok(Array.isArray(bg.excludedArtists));
+  assert.equal(bg.difficultyRules.quantiles.length, 5);
 
   const generic = await loadPreset('generic');
   assert.equal(generic.id, 'generic');
@@ -60,7 +63,7 @@ test('catalog presets & case-aware transliteration', async () => {
 });
 
 test('catalog text filters, sequels, excluded artists & regional anti-homonym rules', async () => {
-  const preset = await loadPreset('bg');
+  const preset = makeTestPreset();
 
   assert.equal(eraFromYear(1999), 'classic');
   assert.equal(eraFromYear(2005), '2000s');
@@ -79,24 +82,24 @@ test('catalog text filters, sequels, excluded artists & regional anti-homonym ru
   assert.equal(isCleanTitle('Клетва (Instrumental)'), false);
   assert.equal(isCleanTitle('Клетва (Instrumental)', { allowInstrumental: true }), true);
 
-  assert.equal(isArtistExcluded('Кристо', preset), true);
-  assert.equal(isArtistExcluded('Kristo', preset), true);
-  assert.equal(isArtistExcluded('Криско', preset), false);
+  assert.equal(isArtistExcluded('Блокиран Изпълнител', preset), true);
+  assert.equal(isArtistExcluded('Blocked Artist', preset), true);
+  assert.equal(isArtistExcluded('Позволен Изпълнител', preset), false);
 
-  const almaSeed = normalizeArtistSeed({ name: 'ALMA', genre: 'pop', strictRegion: true }, { preset });
-  assert.equal(isRegionValidated(almaSeed, { title: 'Chasing Highs', album: 'Heavy Rules', label: 'PME Records', contribs: ['ALMA'] }, preset), false);
-  assert.equal(isRegionValidated(almaSeed, { title: 'Perfect', album: 'Perfect', label: 'Virginia Records', contribs: ['ALMA'] }, preset), true);
+  const homonymSeed = normalizeArtistSeed({ name: 'Homonym', genre: 'pop', strictRegion: true }, { preset });
+  assert.equal(isRegionValidated(homonymSeed, { title: 'Foreign Hit', album: 'Foreign Album', label: 'Foreign Trap Records', contribs: ['Homonym'] }, preset), false);
+  assert.equal(isRegionValidated(homonymSeed, { title: 'Local Hit', album: 'Local Album', label: 'Test Regional Records', contribs: ['Homonym'] }, preset), true);
 
   const { artist, artistLatin } = buildArtistDisplay(
-    normalizeArtistSeed({ name: 'Графа', latin: 'Grafa', genre: 'pop' }, { preset }),
-    ['Графа', 'Мария Илиева', 'Grafa']
+    normalizeArtistSeed({ name: 'Тестов Артист', latin: 'Testov Artist', genre: 'pop' }, { preset }),
+    ['Тестов Артист', 'Гост Певец', 'Testov Artist']
   );
-  assert.equal(artist, 'Графа, Мария Илиева');
-  assert.equal(artistLatin, 'Grafa, Mariya Ilieva');
+  assert.equal(artist, 'Тестов Артист, Гост Певец');
+  assert.equal(artistLatin, 'Testov Artist, Gost Pevets');
 });
 
 test('catalog seed loaders (JSON, CSV, TXT) & CLI flag parser', async () => {
-  const preset = await loadPreset('bg');
+  const preset = makeTestPreset();
 
   const jsonSeeds = await loadArtistSeedsFile(path.join(EXAMPLES_DIR, 'artists.example.json'), { preset });
   assert.equal(jsonSeeds.length, 3);
@@ -124,15 +127,15 @@ test('catalog seed loaders (JSON, CSV, TXT) & CLI flag parser', async () => {
 });
 
 test('youtube provider: v3 scoring, Google Cloud API v3 batching, and quotaExceeded detection', async () => {
-  const preset = await loadPreset('bg');
+  const preset = makeTestPreset();
   assert.equal(parseIso8601DurationSeconds('PT3M42S'), 222);
   assert.equal(extractTopicReleasedOn('Auto-generated\nReleased on: 2017-06-14'), '2017-06-14');
 
   const song = {
     id: 'bg-dz-1',
-    artist: 'Графа',
-    artistLatin: 'Grafa',
-    apiArtist: 'Grafa',
+    artist: 'Тестов Артист',
+    artistLatin: 'Testov Artist',
+    apiArtist: 'Testov Artist',
     title: 'Невидим',
     titleLatin: 'Nevidim',
     apiTitle: 'Невидим'
@@ -140,27 +143,27 @@ test('youtube provider: v3 scoring, Google Cloud API v3 batching, and quotaExcee
 
   const good = scoreYoutubeEntry(
     song,
-    { id: 'abcdefghijk', title: 'Графа - Невидим (Official Video)', channel: 'Monte Music', duration: 230, view_count: 4_500_000, description: 'Released on: 2010-05-01', publishDate: '2010-05-02' },
+    { id: 'abcdefghijk', title: 'Тестов Артист - Невидим (Official Video)', channel: 'Test Regional Records', duration: 230, view_count: 4_500_000, description: 'Released on: 2010-05-01', publishDate: '2010-05-02' },
     { preset }
   );
   assert.ok(good && good.videoId === 'abcdefghijk' && good.releasedOn === '2010-05-01');
-  assert.equal(scoreYoutubeEntry(song, { id: '12345678901', title: 'Графа - Невидим Karaoke', channel: 'Karaoke BG', duration: 220, view_count: 50000 }, { preset }), null);
-  assert.equal(scoreYoutubeEntry(song, { id: '12345678902', title: 'Графа - Невидим 2', channel: 'Monte Music', duration: 220, view_count: 50000 }, { preset }), null);
+  assert.equal(scoreYoutubeEntry(song, { id: '12345678901', title: 'Тестов Артист - Невидим Karaoke', channel: 'Karaoke Channel', duration: 220, view_count: 50000 }, { preset }), null);
+  assert.equal(scoreYoutubeEntry(song, { id: '12345678902', title: 'Тестов Артист - Невидим 2', channel: 'Test Regional Records', duration: 220, view_count: 50000 }, { preset }), null);
 
-  const queries = buildYoutubeQueries({ artist: 'MURDA BOYZ', title: 'Дим', apiArtist: 'MURDA BOYZ' }, preset);
-  assert.ok(queries.some((q) => q.includes('marso bobkata')));
+  const queries = buildYoutubeQueries({ artist: 'Demo Unit', title: 'Дим', apiArtist: 'Demo Unit' }, preset);
+  assert.ok(queries.some((q) => q.includes('alpha beta')));
 
   const origFetch = globalThis.fetch;
   try {
     globalThis.fetch = async (url) => {
       if (String(url).includes('/youtube/v3/search')) {
-        return new Response(JSON.stringify({ items: [{ id: { videoId: 'dQw4w9WgXcQ' }, snippet: { title: 'Графа - Невидим' } }] }), { status: 200 });
+        return new Response(JSON.stringify({ items: [{ id: { videoId: 'dQw4w9WgXcQ' }, snippet: { title: 'Тестов Артист - Невидим' } }] }), { status: 200 });
       }
       if (String(url).includes('/youtube/v3/videos')) {
         return new Response(JSON.stringify({
           items: [{
             id: 'dQw4w9WgXcQ',
-            snippet: { title: 'Графа - Невидим', channelTitle: 'Monte Music', publishedAt: '2010-05-02T10:00:00Z', description: 'Released on: 2010-05-01' },
+            snippet: { title: 'Тестов Артист - Невидим', channelTitle: 'Test Regional Records', publishedAt: '2010-05-02T10:00:00Z', description: 'Released on: 2010-05-01' },
             statistics: { viewCount: '4500123' },
             contentDetails: { duration: 'PT3M50S' }
           }]
@@ -168,7 +171,7 @@ test('youtube provider: v3 scoring, Google Cloud API v3 batching, and quotaExcee
       }
       throw new Error(`Unexpected fetch URL: ${url}`);
     };
-    const entries = await searchYoutubeDataApi('Графа Невидим', 5, { apiKey: 'FAKE_KEY' });
+    const entries = await searchYoutubeDataApi('Тестов Артист Невидим', 5, { apiKey: 'FAKE_KEY' });
     assert.equal(entries.length, 1);
     assert.equal(entries[0].view_count, 4500123);
     assert.equal(entries[0].duration, 230);
@@ -184,7 +187,7 @@ test('youtube provider: v3 scoring, Google Cloud API v3 batching, and quotaExcee
 });
 
 test('catalog pipeline: merge quarantine, difficulty calibration, Cyrillic normalization & year sync', async () => {
-  const preset = await loadPreset('bg');
+  const preset = makeTestPreset();
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'songspot-catalog-test-'));
 
   try {
@@ -215,7 +218,7 @@ test('catalog pipeline: merge quarantine, difficulty calibration, Cyrillic norma
       });
     }
     staged.push({ ...staged[0], id: 'bg-dz-99999', deezerId: 99999, title: 'Без YouTube', youtubeId: null, youtubeViews: 0 });
-    staged.push({ ...staged[0], id: 'bg-dz-88888', deezerId: 88888, artist: 'Кристо', artistLatin: 'Kristo', title: 'Блокирана', youtubeId: 'BlockedVid1' });
+    staged.push({ ...staged[0], id: 'bg-dz-88888', deezerId: 88888, artist: 'Блокиран Изпълнител', artistLatin: 'Blocked Artist', title: 'Блокирана', youtubeId: 'BlockedVid1' });
 
     const { merged, added, quarantined, skippedDupes } = await mergeIntoCatalog([], staged, {
       preset,
@@ -232,23 +235,23 @@ test('catalog pipeline: merge quarantine, difficulty calibration, Cyrillic norma
 
     // Cyrillic normalization
     assert.equal(isLikelyEnglishOrForeign('Drama Queen', preset), true);
-    assert.equal(extractCyrillicCandidatesFromYt('Графа - НЕВИДИМ (Official Video 2010)', 'Nevidim', 'Графа')[0]?.title, 'Невидим');
+    assert.equal(extractCyrillicCandidatesFromYt('Тестов Артист - НЕВИДИМ (Official Video 2010)', 'Nevidim', 'Тестов Артист')[0]?.title, 'Невидим');
     const normTracks = [
-      { id: 'n1', artist: 'Остава', artistLatin: 'Ostava', title: 'Shokolad', titleLatin: 'Shokolad', searchAliases: 'Ostava' },
-      { id: 'n2', artist: 'Графа', artistLatin: 'Grafa', title: 'Drama Queen', titleLatin: 'Drama Queen', searchAliases: 'Grafa', _ytTitle: 'Графа - Драма Куин' },
-      { id: 'n3', artist: 'Графа', artistLatin: 'Grafa', title: 'Nevidim (feat. Bobo)', titleLatin: 'Nevidim (feat. Bobo)', searchAliases: 'Grafa', _ytTitle: 'Графа - НЕВИДИМ (Official Video)' }
+      { id: 'n1', artist: 'Тестова Банда', artistLatin: 'Testova Banda', title: 'Shokolad', titleLatin: 'Shokolad', searchAliases: 'Testova Banda' },
+      { id: 'n2', artist: 'Тестов Артист', artistLatin: 'Testov Artist', title: 'Drama Queen', titleLatin: 'Drama Queen', searchAliases: 'Testov Artist', _ytTitle: 'Тестов Артист - Драма Куин' },
+      { id: 'n3', artist: 'Тестов Артист', artistLatin: 'Testov Artist', title: 'Nevidim (feat. Guest)', titleLatin: 'Nevidim (feat. Guest)', searchAliases: 'Testov Artist', _ytTitle: 'Тестов Артист - НЕВИДИМ (Official Video)' }
     ];
     const normRes = await normalizeCyrillicForTracks(normTracks, { cacheDir: tmpDir, preset, log: () => {} });
     assert.equal(normRes.converted, 2);
     assert.equal(normTracks[0].title, 'Шоколад');
     assert.equal(normTracks[1].title, 'Drama Queen');
-    assert.equal(normTracks[2].title, 'Невидим (feat. Bobo)');
+    assert.equal(normTracks[2].title, 'Невидим (feat. Guest)');
 
     // Release year sync (offline cache-only)
     const yrTracks = [
-      { id: 'y1', source: 'deezer', artist: 'Мария Илиева', artistLatin: 'Maria Ilieva', title: 'Лунен сън', genre: 'pop', year: 2020, era: '2020s' },
-      { id: 'y2', source: 'deezer', artist: 'DARA', artistLatin: 'DARA', title: 'Thunder', genre: 'pop', year: 2025, era: '2020s', _ytReleasedOn: '2021-07-02' },
-      { id: 'y3', source: 'deezer', artist: 'V:RGO', artistLatin: 'V:RGO', title: 'OldSample', genre: 'rap', year: 2022, era: '2020s', _ytTitle: 'V:RGO - OldSample (1998 tribute)' }
+      { id: 'y1', source: 'deezer', artist: 'Тестов Артист', artistLatin: 'Testov Artist', title: 'Лунен сън', genre: 'pop', year: 2020, era: '2020s' },
+      { id: 'y2', source: 'deezer', artist: 'Артист Б', artistLatin: 'Artist B', title: 'Thunder', genre: 'pop', year: 2025, era: '2020s', _ytReleasedOn: '2021-07-02' },
+      { id: 'y3', source: 'deezer', artist: 'Артист В', artistLatin: 'Artist V', title: 'OldSample', genre: 'rap', year: 2022, era: '2020s', _ytTitle: 'Артист В - OldSample (1998 tribute)' }
     ];
     await syncReleaseYearsForTracks(yrTracks, { cacheDir: tmpDir, preset, offline: true, log: () => {} });
     assert.equal(yrTracks[0].year, 2001);
