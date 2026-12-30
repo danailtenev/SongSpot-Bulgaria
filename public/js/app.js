@@ -1649,11 +1649,11 @@ function advanceOrLose(wasWrongGuess, { sameArtist = false } = {}) {
     el.searchField.classList.remove('shake', 'shake-close');
     void el.searchField.offsetWidth; // trigger reflow
     el.searchField.classList.add(shakeCls);
+    clearSearchInput();
   }
 
-  clearSearchInput();
-
   if (state.stageIdx >= stages.length - 1) {
+    clearSearchInput();
     finishRound(false);
     return;
   }
@@ -2268,11 +2268,13 @@ function wireSearchAndRoundEvents() {
     renderSuggestions(val);
   });
 
-  el.trackInput.addEventListener('focus', () => {
-    if (el.trackInput.value.trim() && !state.selectedSuggestion) {
+  const reopenSuggestionsIfTyped = () => {
+    if (el.suggestionsBox.hidden && el.trackInput.value.trim() && !state.selectedSuggestion) {
       renderSuggestions(el.trackInput.value);
     }
-  });
+  };
+  el.trackInput.addEventListener('focus', reopenSuggestionsIfTyped);
+  el.trackInput.addEventListener('click', reopenSuggestionsIfTyped);
 
   function updateHighlightUI() {
     el.suggestionsBox.querySelectorAll('.suggestion-item').forEach((btn, i) => {
@@ -2320,6 +2322,8 @@ function wireSearchAndRoundEvents() {
         return;
       }
       if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
         closeSuggestions();
         return;
       }
